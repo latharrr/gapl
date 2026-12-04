@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import Script from "next/script";
 import { Mona_Sans, Newsreader } from "next/font/google";
 import localFont from "next/font/local";
 import "./globals.css";
@@ -82,6 +83,8 @@ export default function RootLayout({
       <body className="bg-surface-muted text-ink antialiased">
         <AuthProvider>{children}</AuthProvider>
         <Toasts />
+        <Script src="https://www.googletagmanager.com/gtag/js?id=G-VSMQMTMLQM" strategy="afterInteractive" />
+        <Script src="/ga-init.js" strategy="afterInteractive" />
       </body>
     </html>
   );
