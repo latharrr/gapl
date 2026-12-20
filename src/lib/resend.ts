@@ -26,7 +26,10 @@ let readyCache: { ready: boolean; at: number } | null = null;
  * Whether email can actually go out: a key is set and the sender's domain is verified in that
  * Resend account. The UI hides "Email me this" until this is true. Cached for 10 minutes.
  */
+let sendRejected = false;
+
 export async function emailReady(): Promise<boolean> {
+  if (sendRejected) return false;
   if (readyCache && Date.now() - readyCache.at < 10 * 60 * 1000) return readyCache.ready;
   let ready = Boolean(process.env.RESEND_API_KEY) && !fromAddress().includes("@resend.dev");
   if (ready) {
@@ -75,6 +78,9 @@ Tags: ${JSON.stringify(tags || [])}
 
     if (response.error) {
       console.error("Resend API returned an error:", response.error);
+      // A sending-only key can't list domains, so a rejected key or unverified sender is only learned here.
+      // Sticky until the next deploy (an env change redeploys), so the button doesn't come back every 10 minutes.
+      if (response.error.statusCode === 401 || response.error.statusCode === 403) sendRejected = true;
       throw new Error(response.error.message || "Resend API error");
     }
 
