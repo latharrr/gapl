@@ -53,8 +53,8 @@ export default function PrivacyPolicyPage() {
             <h2>6. Contact Us</h2>
             <p>
               If you have any questions or concerns about this Privacy Policy, please reach out to us at{" "}
-              <a href="mailto:gapl@143.lat" className="text-primary-600 font-medium hover:underline">
-                gapl@143.lat
+              <a href="mailto:hey@gapl.143.lat" className="text-primary-600 font-medium hover:underline">
+                hey@gapl.143.lat
               </a>.
             </p>
           </ReadingPage>

@@ -360,7 +360,7 @@ RAZORPAY_WEBHOOK_SECRET=your_razorpay_webhook_secret
 
 # Email & Domain Configurations
 RESEND_API_KEY=your_resend_api_key
-RESEND_FROM_EMAIL="Gapl <gapl@143.lat>"
+RESEND_FROM_EMAIL="Gapl <hey@gapl.143.lat>"
 NEXT_PUBLIC_APP_URL=http://localhost:3000
 NEXT_PUBLIC_TRACKING_DOMAIN=links.gapl.in
 ```

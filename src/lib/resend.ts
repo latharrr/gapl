@@ -12,9 +12,9 @@ export interface SendEmailOptions {
 }
 
 const isProduction = process.env.NODE_ENV === "production";
-const DEFAULT_FROM = "Gapl <gapl@143.lat>";
+const DEFAULT_FROM = "Gapl <hey@gapl.143.lat>";
 
-/** RESEND_FROM_EMAIL may be a bare address (gapl@143.lat); give it the display name either way. */
+/** RESEND_FROM_EMAIL may be a bare address (hey@gapl.143.lat); give it the display name either way. */
 function fromAddress() {
   const raw = (process.env.RESEND_FROM_EMAIL || DEFAULT_FROM).trim();
   return raw.includes("<") ? raw : `Gapl <${raw}>`;
@@ -69,7 +69,7 @@ Tags: ${JSON.stringify(tags || [])}
   try {
     const response = await resend.emails.send({
       from,
-      replyTo: process.env.RESEND_REPLY_TO || "gapl@143.lat",
+      replyTo: process.env.RESEND_REPLY_TO || "hey@gapl.143.lat",
       to,
       subject,
       html,

@@ -116,7 +116,7 @@ export async function deleteAuthUser(uid: string) {
   await getAuth(getAdminApp()).deleteUser(uid);
 }
 
-/** A Firebase password-reset link, so the mail itself can go out through Resend from gapl@143.lat. */
+/** A Firebase password-reset link, so the mail itself can go out through Resend from hey@gapl.143.lat. */
 export async function generatePasswordResetLink(email: string) {
   return getAuth(getAdminApp()).generatePasswordResetLink(email);
 }

@@ -58,7 +58,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ success: true, pack: pack.id, credits: pack.credits });
   } catch (error) {
     console.error("Payment verification error:", error);
-    const message = error instanceof PaymentMismatchError ? error.message : "Payment verification failed. If money left your account, email gapl@143.lat with your payment ID.";
+    const message = error instanceof PaymentMismatchError ? error.message : "Payment verification failed. If money left your account, email hey@gapl.143.lat with your payment ID.";
     return NextResponse.json({ error: message }, { status: 400 });
   }
 }
