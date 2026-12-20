@@ -54,8 +54,8 @@ export async function POST(req: NextRequest) {
       }
 
       // Money first: if Razorpay refuses the refund, nothing changes on our side.
-      const keyId = process.env.RAZORPAY_KEY_ID;
-      const keySecret = process.env.RAZORPAY_KEY_SECRET;
+      const keyId = process.env.RAZORPAY_KEY_ID?.trim();
+      const keySecret = process.env.RAZORPAY_KEY_SECRET?.trim();
       if (!keyId || !keySecret) {
         return NextResponse.json({ error: "Payment gateway is not configured." }, { status: 503 });
       }

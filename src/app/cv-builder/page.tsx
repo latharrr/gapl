@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useDropzone } from "react-dropzone";
 import { motion, AnimatePresence } from "framer-motion";
 import { Navbar } from "@/components/layout/Navbar";
+import { OutOfCredits } from "@/components/brand/OutOfCredits";
+import { creditBalance } from "@/lib/plans";
 import { Button } from "@/components/ui/Button";
 import { StepRoute } from "@/components/brand/StepRoute";
 import { ReadingScreen } from "@/components/brand/ReadingScreen";
@@ -15,6 +17,7 @@ import { cn } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
 import { saveCV } from "@/lib/firebase";
 import { authFetch } from "@/lib/auth-fetch";
+import { useEmailReady } from "@/lib/use-email-ready";
 import {
   Upload, FileText, ChevronRight, AlertCircle,
   Download, ArrowLeft, PenLine, Check, CloudCheck, Mail, ClipboardPaste,
@@ -42,11 +45,15 @@ const STAGES = [
 ];
 
 export default function CVBuilderPage() {
-  const { user, refreshUserDoc } = useAuth();
+  const { user, userDoc, refreshUserDoc } = useAuth();
+  const credits = creditBalance(userDoc ?? {});
+  const [showPaywall, setShowPaywall] = useState(false);
+  const [paywallDismissed, setPaywallDismissed] = useState(false);
   const [step, setStep] = useState(1);
   const [loadingStage, setLoadingStage] = useState(0);
   const [savedId, setSavedId] = useState<string | null>(null);
   const [emailing, setEmailing] = useState(false);
+  const emailReady = useEmailReady();
 
   const emailCV = async () => {
     if (!result) return;
@@ -157,7 +164,7 @@ export default function CVBuilderPage() {
           clearInterval(iv);
           const d2 = await res2.json();
           void refreshUserDoc();
-          if (!res2.ok) { setError(d2.error || "Build failed."); setStep(2); return; }
+          if (!res2.ok) { if (d2.code === "LIMIT_REACHED") setShowPaywall(true); setError(d2.error || "Build failed."); setStep(2); return; }
           setResult(d2.result);
           setStep(4);
           return;
@@ -172,7 +179,7 @@ export default function CVBuilderPage() {
       clearInterval(iv);
       const d = await res.json();
       void refreshUserDoc();
-      if (!res.ok) { setError(d.error || "Build failed."); setStep(2); return; }
+      if (!res.ok) { if (d.code === "LIMIT_REACHED") setShowPaywall(true); setError(d.error || "Build failed."); setStep(2); return; }
       setResult(d.result);
       setStep(4);
       // Save to Firestore
@@ -225,7 +232,7 @@ export default function CVBuilderPage() {
     return (
       <>
         <div className="print:hidden">
-          <Navbar />
+          <Navbar app />
         </div>
         <main className="pt-16 bg-surface-muted min-h-screen print:hidden">
           <StepRoute steps={STEP_LABELS} current={stepIndex} />
@@ -252,11 +259,13 @@ export default function CVBuilderPage() {
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
-                <Button variant="outline" size="md" onClick={emailCV} disabled={emailing} loading={emailing}>
-                  {!emailing && <Mail size={16} />} {emailing ? "Sending" : "Email me this"}
-                </Button>
+                {emailReady && (
+                  <Button variant="outline" size="md" onClick={emailCV} disabled={emailing} loading={emailing}>
+                    {!emailing && <Mail size={16} />} {emailing ? "Sending" : "Email me this"}
+                  </Button>
+                )}
                 <Button size="md" onClick={downloadPDF}>
-                  <Download size={16} /> Download PDF
+                  <Download size={16} /> Save as PDF
                 </Button>
               </div>
             </div>
@@ -326,11 +335,13 @@ export default function CVBuilderPage() {
 
                 <div className="flex flex-col gap-2">
                   <Button size="lg" className="w-full" onClick={downloadPDF}>
-                    <Download size={17} /> Download as PDF
+                    <Download size={17} /> Save as PDF
                   </Button>
-                  <Button variant="outline" size="lg" className="w-full" onClick={emailCV} disabled={emailing} loading={emailing}>
-                    {!emailing && <Mail size={17} />} {emailing ? "Sending" : "Email me this"}
-                  </Button>
+                  {emailReady && (
+                    <Button variant="outline" size="lg" className="w-full" onClick={emailCV} disabled={emailing} loading={emailing}>
+                      {!emailing && <Mail size={17} />} {emailing ? "Sending" : "Email me this"}
+                    </Button>
+                  )}
                 </div>
               </div>
             </div>
@@ -357,9 +368,19 @@ export default function CVBuilderPage() {
   // ── Step 1 & 2 wizard ─────────────────────────────────────────────────────
   return (
     <>
-      <Navbar />
+      <Navbar app />
       <main className="pt-16 bg-surface-muted min-h-screen">
         <StepRoute steps={STEP_LABELS} current={stepIndex} />
+        {(showPaywall || (!!userDoc && credits < 1 && !paywallDismissed)) && (
+          <OutOfCredits
+            credits={credits}
+            uses="CV build"
+            onDismiss={() => {
+              setShowPaywall(false);
+              setPaywallDismissed(true);
+            }}
+          />
+        )}
         <div className="max-w-xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
           <AnimatePresence mode="wait">
             {step === 1 && (

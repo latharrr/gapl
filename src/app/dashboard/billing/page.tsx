@@ -52,7 +52,8 @@ export default function BillingPage() {
       const data = await res.json();
 
       if (!res.ok) {
-        setError(data.error || "Failed to create payment order.");
+        // The ref lets support find the logged gateway error for this attempt.
+        setError(`${data.error || "Payment isn't available right now, nothing was charged."}${data.requestId ? ` Ref ${String(data.requestId).slice(0, 8)}.` : ""}`);
         setLoadingPack(null);
         return;
       }
@@ -60,14 +61,14 @@ export default function BillingPage() {
       // 3. Open Razorpay checkout
       const RazorpayConstructor = (window as unknown as Record<string, unknown>).Razorpay as new (options: unknown) => { open(): void };
       const rzp = new RazorpayConstructor({
-        key: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID,
+        key: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID?.trim(),
         amount: data.amount,
         currency: data.currency,
         order_id: data.orderId,
         name: "Gapl",
         description: `${pack.name} pack · ${pack.credits} credits`,
         prefill: {
-          name: user?.displayName || "",
+          name: (userDoc?.displayName as string | undefined) || user?.displayName || "",
           email: user?.email || "",
         },
         theme: { color: "#1D2B6B" },

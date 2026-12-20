@@ -5,7 +5,7 @@ import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 
 export const metadata: Metadata = {
-  title: "Blog — Gapl",
+  title: "Blog",
   description: "Insights on application readiness, resume reviews, and breaking into tech.",
 };
 

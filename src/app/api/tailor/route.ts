@@ -119,7 +119,7 @@ export async function POST(req: NextRequest) {
     const prompt = buildTailorPrompt(resumeText, role, tier, jdText);
 
     try {
-      await reserveAnalysis(user.uid);
+      await reserveAnalysis(user.uid, "tailor another CV");
       reserved = true;
       const { parsed } = await generateAICall("resume-optimization", prompt, {
         userId: user.uid,

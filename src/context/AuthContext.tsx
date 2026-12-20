@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useState, ReactNode 
 import { type User } from "firebase/auth";
 import { onAuthChange, createUserDocument, getClientDb } from "@/lib/firebase";
 import { doc, onSnapshot } from "firebase/firestore";
+import { clearLastReport } from "@/lib/report-cache";
 
 interface AuthUser extends User {
   plan?: string;
@@ -45,10 +46,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     let unsubscribeDoc: (() => void) | null = null;
+    let lastUid: string | null = null;
 
     const unsubscribeAuth = onAuthChange(async (firebaseUser) => {
+      // Sign-out or a switch to another account drops the cached report.
+      if (!firebaseUser || (lastUid && lastUid !== firebaseUser.uid)) clearLastReport();
+      lastUid = firebaseUser?.uid ?? null;
       if (firebaseUser) {
         setUser(firebaseUser as AuthUser);
+        // Render the app shell now; the profile below fills in when the server answers.
+        setLoading(false);
         try {
           // The server returns the profile too, so plan and usage show even if the live listener is denied.
           const profile = await createUserDocument(firebaseUser);

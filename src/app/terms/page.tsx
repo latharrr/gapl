@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { ReadingPage } from "@/components/layout/ReadingPage";
 
 export const metadata: Metadata = {
-  title: "Terms of Service — Gapl",
+  title: "Terms of Service",
   description: "Terms and conditions for using the Gapl platform.",
 };
 
@@ -51,8 +51,8 @@ export default function TermsOfServicePage() {
             <h2>8. Contact Information</h2>
             <p>
               If you have any questions regarding these Terms of Service, please reach out to us at{" "}
-              <a href="mailto:deepanshulathar@gmail.com" className="text-primary-600 font-medium hover:underline">
-                deepanshulathar@gmail.com
+              <a href="mailto:gapl@143.lat" className="text-primary-600 font-medium hover:underline">
+                gapl@143.lat
               </a>.
             </p>
           </ReadingPage>

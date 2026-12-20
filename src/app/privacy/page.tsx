@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { ReadingPage } from "@/components/layout/ReadingPage";
 
 export const metadata: Metadata = {
-  title: "Privacy Policy — Gapl",
+  title: "Privacy Policy",
   description: "How we collect, use, and protect your information at Gapl.",
 };
 
@@ -37,7 +37,7 @@ export default function PrivacyPolicyPage() {
 
             <h2>3. Data Security & Storage</h2>
             <p>
-              We store your data securely using Firebase Firestore and Firebase Storage. We implement appropriate technical and organizational measures to protect your personal information against unauthorized access, loss, or alteration.
+              Your uploaded resume file and its raw text are sent to our AI provider for processing and are not kept after the analysis. What Gapl generates for your account (reports, and CVs you build or tailor, which include details drawn from your resume) is stored in Firebase Firestore until you delete it or your account. We implement appropriate technical and organizational measures to protect your personal information against unauthorized access, loss, or alteration.
             </p>
 
             <h2>4. Sharing Your Data</h2>
@@ -53,8 +53,8 @@ export default function PrivacyPolicyPage() {
             <h2>6. Contact Us</h2>
             <p>
               If you have any questions or concerns about this Privacy Policy, please reach out to us at{" "}
-              <a href="mailto:deepanshulathar@gmail.com" className="text-primary-600 font-medium hover:underline">
-                deepanshulathar@gmail.com
+              <a href="mailto:gapl@143.lat" className="text-primary-600 font-medium hover:underline">
+                gapl@143.lat
               </a>.
             </p>
           </ReadingPage>

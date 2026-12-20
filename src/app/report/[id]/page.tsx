@@ -20,6 +20,21 @@ import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
 import { authFetch } from "@/lib/auth-fetch";
 import { cn } from "@/lib/utils";
+import { readLastReport } from "@/lib/report-cache";
+import { useEmailReady } from "@/lib/use-email-ready";
+
+// "Save as PDF" prints this page: A4, report only, no nav, buttons or app chrome.
+const REPORT_PRINT_CSS = `
+  @media print {
+    @page { size: A4; margin: 12mm; }
+    html, body, main.on-desk { background: white !important; }
+    * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    main.on-desk { padding-top: 0 !important; min-height: 0 !important; }
+    main.on-desk > div { padding: 0 !important; max-width: none !important; }
+    main.on-desk h2, main.on-desk h3 { break-after: avoid; }
+    main.on-desk li, main.on-desk tr { break-inside: avoid; }
+  }
+`;
 
 export default function ReportPage() {
   const params = useParams();
@@ -29,6 +44,7 @@ export default function ReportPage() {
   const [loading, setLoading] = useState(true);
   const [shared, setShared] = useState(false);
   const [emailing, setEmailing] = useState(false);
+  const emailReady = useEmailReady();
 
   const emailReport = async () => {
     setEmailing(true);
@@ -132,25 +148,20 @@ export default function ReportPage() {
 
       import("@/lib/analytics").then(({ trackEvent }) => trackEvent("report_viewed"));
 
-      // 1. Try session storage first for immediate access
-      let initialReport: AnalysisResult | null = null;
-      const stored = sessionStorage.getItem("gapl_last_report");
-      if (stored) {
-        try {
-          const parsed = JSON.parse(stored) as AnalysisResult;
-          if (parsed.id === params.id) {
-            initialReport = parsed;
-          }
-        } catch { /* ignore */ }
-      }
+      // 1. Show this user's own cached copy at once; the API below stays the source of truth.
+      const cached = readLastReport(user.uid);
+      let initialReport: AnalysisResult | null = cached?.id === params.id ? cached : null;
+      if (initialReport) setResult(initialReport);
 
-      // 2. Query Firestore if it's a valid ID or if session didn't match
-      if (!initialReport && typeof params.id === "string") {
+      // 2. Always load from the server, which checks ownership.
+      if (typeof params.id === "string") {
         try {
           const res = await authFetch(`/api/reports/${params.id}`);
           const data = await res.json();
           if (res.ok && data.report) {
             initialReport = data.report as AnalysisResult;
+          } else if (res.status === 403 || res.status === 404) {
+            initialReport = null;
           }
         } catch (err) {
           console.error("Error loading report from DB:", err);
@@ -248,11 +259,15 @@ export default function ReportPage() {
     { id: "verdict", label: "Share" },
   ] as const;
 
-  const show = (tab: typeof activeTab) => (activeTab === tab ? "block" : "hidden md:block");
+  // Print always carries every section, whatever tab is open on a phone.
+  const show = (tab: typeof activeTab) => (activeTab === tab ? "block" : "hidden md:block print:block");
 
   return (
     <>
-      <Navbar />
+      <div className="print:hidden">
+        <Navbar />
+      </div>
+      <style>{REPORT_PRINT_CSS}</style>
       <main className="on-desk pt-16 min-h-screen">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 pt-8 sm:pt-12 pb-20 space-y-5">
           <div className="flex flex-wrap items-end justify-between gap-4 pb-3">
@@ -267,9 +282,11 @@ export default function ReportPage() {
               <p className="tabular mt-2 text-sm text-desk-muted">Read {created} · an AI estimate, with its reasons</p>
             </div>
             <div className="flex flex-wrap gap-2 print:hidden">
-              <Button variant="desk" size="sm" onClick={emailReport} disabled={emailing}>
-                <Mail size={15} /> {emailing ? "Sending…" : "Email me this"}
-              </Button>
+              {emailReady && (
+                <Button variant="desk" size="sm" onClick={emailReport} disabled={emailing}>
+                  <Mail size={15} /> {emailing ? "Sending…" : "Email me this"}
+                </Button>
+              )}
               <Button variant="desk" size="sm" onClick={shareSummary}>
                 <Share2 size={15} /> {shared ? "Copied" : "Share summary"}
               </Button>

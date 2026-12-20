@@ -13,16 +13,8 @@ import { getUserReports } from "@/lib/firebase";
 export default function RoadmapsPage() {
   const { user } = useAuth();
 
-  // Logged-out result comes straight from sessionStorage — derived during render, no effect.
-  const [result, setResult] = useState<AnalysisResult | null>(() => {
-    if (user) return null;
-    try {
-      const stored = sessionStorage.getItem("gapl_last_report");
-      return stored ? (JSON.parse(stored) as AnalysisResult) : null;
-    } catch {
-      return null;
-    }
-  });
+  // Reports load from the server only, never from another session's cache.
+  const [result, setResult] = useState<AnalysisResult | null>(null);
   const [completedTasks, setCompletedTasks] = useState<Set<string>>(new Set());
   const [expandedWeek, setExpandedWeek] = useState<number | null>(1);
   const [loading, setLoading] = useState(() => !!user);

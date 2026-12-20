@@ -1,5 +1,6 @@
 const AUTH_ERROR_MESSAGES: Record<string, string> = {
   "auth/invalid-credential": "Wrong email or password.",
+  "auth/requires-recent-login": "Please sign in again, then retry.",
   "auth/wrong-password": "Wrong email or password.",
   "auth/user-not-found": "Wrong email or password.",
   "auth/invalid-email": "Enter a valid email address.",

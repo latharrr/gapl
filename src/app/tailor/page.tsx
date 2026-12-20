@@ -1,7 +1,6 @@
 "use client";
 
-import { useState } from "react";
-import { type AnalysisResult } from "@/types/analysis";
+import { useMemo, useState } from "react";
 import { Navbar } from "@/components/layout/Navbar";
 import { Button } from "@/components/ui/Button";
 import { ReadingScreen } from "@/components/brand/ReadingScreen";
@@ -27,6 +26,9 @@ import {
 import Link from "next/link";
 import { authFetch } from "@/lib/auth-fetch";
 import { useAuth } from "@/context/AuthContext";
+import { readLastReport } from "@/lib/report-cache";
+import { creditBalance } from "@/lib/plans";
+import { OutOfCredits } from "@/components/brand/OutOfCredits";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 interface TailoredResume {
@@ -178,17 +180,12 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 // ─── Main page ────────────────────────────────────────────────────────────────
 export default function TailorPage() {
-  const { refreshUserDoc } = useAuth();
-
-  // The last report is read straight from sessionStorage — derived during render, no effect.
-  const [analysis] = useState<AnalysisResult | null>(() => {
-    try {
-      const stored = sessionStorage.getItem("gapl_last_report");
-      return stored ? (JSON.parse(stored) as AnalysisResult) : null;
-    } catch {
-      return null;
-    }
-  });
+  const { user, userDoc, refreshUserDoc } = useAuth();
+  // Role and tier come from this user's latest report in this tab; without one, tailoring waits.
+  const analysis = useMemo(() => readLastReport(user?.uid), [user?.uid]);
+  const credits = creditBalance(userDoc ?? {});
+  const [showPaywall, setShowPaywall] = useState(false);
+  const [paywallDismissed, setPaywallDismissed] = useState(false);
   const [resumeText, setResumeText] = useState("");
   const [result, setResult] = useState<TailoredResume | null>(null);
   const [loading, setLoading] = useState(false);
@@ -197,6 +194,7 @@ export default function TailorPage() {
   const [tailorStage, setTailorStage] = useState(0);
 
   const runTailor = async () => {
+    if (!analysis) return;
     setStep("loading");
     setLoading(true);
     setError("");
@@ -208,13 +206,13 @@ export default function TailorPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           resumeText: resumeText.trim(),
-          role: analysis?.role || "Software Engineer",
-          tier: analysis?.companyTier || "Product Startup",
+          role: analysis?.role,
+          tier: analysis?.companyTier,
         }),
       });
       const data = await res.json();
       void refreshUserDoc();
-      if (!res.ok) { setError(data.error || "Tailoring failed."); setStep("paste"); return; }
+      if (!res.ok) { if (data.code === "LIMIT_REACHED") setShowPaywall(true); setError(data.error || "Tailoring failed."); setStep("paste"); return; }
       setResult(data.result);
       setStep("result");
     } catch {
@@ -248,7 +246,7 @@ export default function TailorPage() {
     return (
       <>
         <div className="print:hidden">
-          <Navbar />
+          <Navbar app />
         </div>
 
         <main className="pt-16 bg-surface-muted min-h-screen print:hidden">
@@ -264,7 +262,7 @@ export default function TailorPage() {
                 </p>
               </div>
               <Button size="md" onClick={downloadPDF}>
-                <Download size={16} /> Download PDF
+                <Download size={16} /> Save as PDF
               </Button>
             </div>
 
@@ -333,7 +331,7 @@ export default function TailorPage() {
 
                 <div className="flex flex-col gap-2">
                   <Button size="lg" className="w-full" onClick={downloadPDF}>
-                    <Download size={17} /> Download as PDF
+                    <Download size={17} /> Save as PDF
                   </Button>
                   {analysis && (
                     <Link href={`/report/${analysis.id}`}>
@@ -361,8 +359,18 @@ export default function TailorPage() {
   // Paste screen
   return (
     <>
-      <Navbar />
+      <Navbar app />
       <main className="pt-16 bg-surface-muted min-h-screen">
+        {(showPaywall || (!!userDoc && credits < 1 && !paywallDismissed)) && (
+          <OutOfCredits
+            credits={credits}
+            uses="tailored CV"
+            onDismiss={() => {
+              setShowPaywall(false);
+              setPaywallDismissed(true);
+            }}
+          />
+        )}
         <div className="max-w-xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
           <Link
             href={analysis ? `/report/${analysis.id}` : "/analyze"}
@@ -371,11 +379,23 @@ export default function TailorPage() {
             <ArrowLeft size={14} /> {analysis ? "Back to report" : "Run an analysis first"}
           </Link>
           <h1 className="display text-[clamp(1.9rem,5vw,2.6rem)]">Tailor my CV</h1>
-          <p className="mt-2 text-ink-secondary">
-            Gapl rewrites your resume for <strong className="text-ink">{analysis?.companyTier ?? "your target"}</strong> companies
-            {analysis?.role && <> applying for <strong className="text-ink">{analysis.role}</strong></>}. Preview it here, then
-            download a PDF.
-          </p>
+          {analysis ? (
+            <>
+              <p className="mt-2 text-ink-secondary">
+                Gapl rewrites your resume for <strong className="text-ink">{analysis.companyTier}</strong> companies applying
+                for <strong className="text-ink">{analysis.role}</strong>. Preview it here, then save it as a PDF.
+              </p>
+              <p className="mt-1.5 figure text-xs text-ink-muted">
+                Role and tier from your report of{" "}
+                {new Date(analysis.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}.{" "}
+                <Link href="/analyze" className="underline hover:text-ink">Use a different target</Link>
+              </p>
+            </>
+          ) : (
+            <p className="mt-2 text-ink-secondary">
+              Tailoring needs a target role and tier. Run an analysis first, then open Tailor from your report.
+            </p>
+          )}
 
           {error && (
             <div role="alert" className="mt-5 flex items-start gap-2 p-3 bg-danger-bg border border-danger-border rounded-[5px]">
@@ -402,7 +422,7 @@ export default function TailorPage() {
                 "Rewritten bullets with action verbs and quantified impact",
                 "ATS keywords for your role and tier",
                 "A live preview on this page",
-                "One-click PDF download",
+                "A print-ready A4 layout to save as PDF",
               ].map((item) => (
                 <li key={item} className="flex items-start gap-2.5 px-4 sm:px-5 py-3 text-sm">
                   <Check size={15} strokeWidth={3} className="mt-0.5 shrink-0 text-success" />
@@ -412,7 +432,7 @@ export default function TailorPage() {
             </ul>
           </Sheet>
 
-          <Button size="lg" className="w-full mt-6" disabled={resumeText.trim().length < 100 || loading} onClick={runTailor}>
+          <Button size="lg" className="w-full mt-6" disabled={!analysis || resumeText.trim().length < 100 || loading} onClick={runTailor}>
             <PenLine size={17} /> Tailor for {analysis?.companyTier ?? "my target"}
           </Button>
           <p className="mt-3 text-center text-sm text-ink-muted">Uses 1 credit.</p>

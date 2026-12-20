@@ -22,7 +22,7 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const keySecret = process.env.RAZORPAY_KEY_SECRET;
+    const keySecret = process.env.RAZORPAY_KEY_SECRET?.trim();
     if (!keySecret) return NextResponse.json({ error: "Payment gateway is not configured." }, { status: 503 });
 
     const { orderId, paymentId, signature } = await req.json();
@@ -58,7 +58,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ success: true, pack: pack.id, credits: pack.credits });
   } catch (error) {
     console.error("Payment verification error:", error);
-    const message = error instanceof PaymentMismatchError ? error.message : "Payment verification failed. If money left your account, email deepanshulathar@gmail.com with your payment ID.";
+    const message = error instanceof PaymentMismatchError ? error.message : "Payment verification failed. If money left your account, email gapl@143.lat with your payment ID.";
     return NextResponse.json({ error: message }, { status: 400 });
   }
 }

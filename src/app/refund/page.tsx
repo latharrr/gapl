@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { ReadingPage } from "@/components/layout/ReadingPage";
 
 export const metadata: Metadata = {
-  title: "Refund Policy — Gapl",
+  title: "Refund Policy",
   description: "Refund policy for Gapl credit packs.",
 };
 
@@ -31,8 +31,8 @@ export default function RefundPolicyPage() {
             <h2>3. Requesting a Refund</h2>
             <p>
               To request a refund, please send an email to{" "}
-              <a href="mailto:deepanshulathar@gmail.com" className="text-primary-600 font-medium hover:underline">
-                deepanshulathar@gmail.com
+              <a href="mailto:gapl@143.lat" className="text-primary-600 font-medium hover:underline">
+                gapl@143.lat
               </a>{" "}
               within 7 days of the transaction. Please include:
             </p>

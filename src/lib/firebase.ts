@@ -11,6 +11,9 @@ import {
   setPersistence,
   browserLocalPersistence,
   updateProfile,
+  reauthenticateWithCredential,
+  updatePassword,
+  EmailAuthProvider,
   type Auth,
   type User,
 } from "firebase/auth";
@@ -75,8 +78,20 @@ const googleProvider = new GoogleAuthProvider();
 export const signInWithGoogle = () => signInWithPopup(getClientAuth(), googleProvider);
 export const signInWithEmail = (email: string, password: string) =>
   signInWithEmailAndPassword(getClientAuth(), email, password);
-export const signUpWithEmail = (email: string, password: string) =>
-  createUserWithEmailAndPassword(getClientAuth(), email, password);
+export const signUpWithEmail = async (email: string, password: string, displayName?: string) => {
+  const result = await createUserWithEmailAndPassword(getClientAuth(), email, password);
+  // Email signups have no Auth display name; without this the typed name never shows.
+  const name = displayName?.trim();
+  if (name) await updateProfile(result.user, { displayName: name }).catch((e) => console.warn("updateProfile failed:", e));
+  return result;
+};
+/** Email-password accounts only: Firebase requires a fresh sign-in before a password change. */
+export const changePassword = async (currentPassword: string, newPassword: string) => {
+  const user = getClientAuth().currentUser;
+  if (!user?.email) throw new Error("Please sign in again.");
+  await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, currentPassword));
+  await updatePassword(user, newPassword);
+};
 export const resetPassword = (email: string) => sendPasswordResetEmail(getClientAuth(), email);
 export const logOut = () => signOut(getClientAuth());
 export const onAuthChange = (callback: (user: User | null) => void) =>

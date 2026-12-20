@@ -17,7 +17,15 @@ const navLinks = [
   { label: "Pricing", href: "/pricing" },
 ];
 
-export function Navbar() {
+// Signed-in users on app pages (CV builder, tailor) get workspace links, not the marketing ones.
+const appLinks = [
+  { label: "Reports", href: "/dashboard/reports" },
+  { label: "My CVs", href: "/dashboard/my-cvs" },
+  { label: "CV Builder", href: "/cv-builder" },
+  { label: "Billing", href: "/dashboard/billing" },
+];
+
+export function Navbar({ app = false }: { app?: boolean } = {}) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const pathname = usePathname();
   const { user, loading } = useAuth();
@@ -42,6 +50,8 @@ export function Navbar() {
     };
   }, [mobileOpen, lenis]);
 
+  const links = app && user ? appLinks : navLinks;
+
   // Sign-in from a content page comes back to it; from home it goes to the dashboard.
   const loginHref = pathname && pathname !== "/" && !pathname.startsWith("/auth")
     ? `/auth/login?next=${encodeURIComponent(pathname)}`
@@ -56,7 +66,7 @@ export function Navbar() {
           </Link>
 
           <div className="hidden md:flex items-center gap-1 mr-auto">
-            {navLinks.map((link) => {
+            {links.map((link) => {
               const active = pathname === link.href;
               return (
                 <Link
@@ -127,7 +137,7 @@ export function Navbar() {
             className={cn("fixed top-16 left-0 right-0 bottom-0 z-40 md:hidden", "landing")}
           >
             <div className="px-4 pt-2 pb-6">
-              {navLinks.map((link) => (
+              {links.map((link) => (
                 <Link
                   key={link.href}
                   href={link.href}

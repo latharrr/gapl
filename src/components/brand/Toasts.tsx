@@ -7,6 +7,7 @@ export function Toasts() {
   return (
     <Toaster
       position="bottom-center"
+      containerClassName="print:hidden"
       toastOptions={{
         duration: 4200,
         style: {

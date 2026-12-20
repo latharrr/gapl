@@ -115,3 +115,8 @@ export async function requireSuperAdmin(req: NextRequest): Promise<VerifiedAdmin
 export async function deleteAuthUser(uid: string) {
   await getAuth(getAdminApp()).deleteUser(uid);
 }
+
+/** A Firebase password-reset link, so the mail itself can go out through Resend from gapl@143.lat. */
+export async function generatePasswordResetLink(email: string) {
+  return getAuth(getAdminApp()).generatePasswordResetLink(email);
+}

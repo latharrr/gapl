@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { ANALYSIS_STAGES } from "@/lib/mock-data";
 import { cn } from "@/lib/utils";
 import { creditBalance } from "@/lib/plans";
+import { cacheLastReport } from "@/lib/report-cache";
 import { useAuth } from "@/context/AuthContext";
 import { authFetch } from "@/lib/auth-fetch";
 import {
@@ -22,6 +23,7 @@ import Link from "next/link";
 import { Wordmark } from "@/components/brand/Wordmark";
 import { StepRoute } from "@/components/brand/StepRoute";
 import { ReadingScreen } from "@/components/brand/ReadingScreen";
+import { OutOfCredits } from "@/components/brand/OutOfCredits";
 import { OptionList } from "@/components/ui/Choice";
 import { ROLES, TIERS } from "@/lib/targets";
 import { clearHandedOffResume, peekHandedOffResume } from "@/lib/resume-handoff";
@@ -108,6 +110,7 @@ function AnalyzeFlow() {
   const [loadingStep, setLoadingStep] = useState(0);
   const [loadingError, setLoadingError] = useState("");
   const [showPaywall, setShowPaywall] = useState(false);
+  const [paywallDismissed, setPaywallDismissed] = useState(false);
   const [validating, setValidating] = useState(false);
   const [validatedText, setValidatedText] = useState(draft?.resumeText ?? "");
   const [showSignInGate, setShowSignInGate] = useState(false);
@@ -314,8 +317,7 @@ function AnalyzeFlow() {
       const reportId = data.result.id;
 
       // Store result for immediate report rendering before Firestore catches up.
-      sessionStorage.setItem("gapl_last_report", JSON.stringify(data.result));
-      sessionStorage.setItem("gapl_report_id", reportId);
+      if (user) cacheLastReport(user.uid, data.result);
 
       // Brief pause before redirect for UX
       await new Promise((r) => setTimeout(r, 500));
@@ -396,27 +398,16 @@ function AnalyzeFlow() {
         </div>
       )}
 
-      {/* Paywall */}
-      {showPaywall && (
-        <div className="max-w-xl mx-auto w-full px-4 sm:px-6 pt-8">
-          <div className="sheet rounded-[10px] overflow-hidden">
-            <div className="p-5 sm:p-6">
-              <h2 className="text-xl font-semibold tracking-[-0.015em]">You&apos;re out of credits</h2>
-              <p className="mt-2 text-[0.9375rem] text-ink-secondary">
-                Each analysis uses one credit. Packs start at ₹99 for 4 credits, paid once, and credits never expire.
-                Your answers are kept, so you won&apos;t have to start over.
-              </p>
-              <div className="mt-5 flex flex-col sm:flex-row gap-2">
-                <Link href="/dashboard/billing" className="sm:flex-1">
-                  <Button size="lg" className="w-full">Buy credits</Button>
-                </Link>
-                <Button variant="outline" size="lg" onClick={() => setShowPaywall(false)}>
-                  Not now
-                </Button>
-              </div>
-            </div>
-          </div>
-        </div>
+      {/* Paywall: on entry with an empty balance, or when the server refuses */}
+      {(showPaywall || (!!userDoc && credits < 1 && !paywallDismissed)) && (
+        <OutOfCredits
+          credits={credits}
+          uses="analysis"
+          onDismiss={() => {
+            setShowPaywall(false);
+            setPaywallDismissed(true);
+          }}
+        />
       )}
 
       {/* Error */}
@@ -605,7 +596,7 @@ function AnalyzeFlow() {
 
                 <p className="mt-4 flex items-start gap-2 text-sm text-ink-muted">
                   <Shield size={15} className="mt-0.5 shrink-0" />
-                  Your resume is processed for analysis and is not stored. Only the generated report is saved.
+                  Your resume file isn&apos;t kept. The report Gapl writes from it, which includes details from your resume, is saved to your account.
                 </p>
 
                 <div className="flex gap-2 mt-6">

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { ReadingPage } from "@/components/layout/ReadingPage";
 
 export const metadata: Metadata = {
-  title: "About Us — Gapl",
+  title: "About Us",
   description: "Learn about the mission behind Gapl: Application Readiness Intelligence.",
 };
 
@@ -30,8 +30,8 @@ export default function AboutPage() {
             <h2>Contact the Team</h2>
             <p>
               Have feedback, questions, or ideas? We are always listening. Drop us a line at{" "}
-              <a href="mailto:deepanshulathar@gmail.com">
-                deepanshulathar@gmail.com
+              <a href="mailto:gapl@143.lat">
+                gapl@143.lat
               </a>.
             </p>
           </ReadingPage>

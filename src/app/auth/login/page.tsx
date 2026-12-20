@@ -36,7 +36,15 @@ function LoginForm() {
     setError("");
     setLoading(true);
     try {
-      await resetPassword(email.trim());
+      const res = await fetch("/api/auth/reset", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email.trim() }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok && !data.fallback) throw new Error(data.error || "Couldn't send the reset email. Please try again.");
+      // Our sender is down: let Firebase send its own reset mail instead.
+      if (!res.ok) await resetPassword(email.trim());
       setResetSent(true);
     } catch (err: unknown) {
       // Don't reveal whether an account exists for this email.

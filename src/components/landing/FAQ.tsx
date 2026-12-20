@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
 import { Plus } from "lucide-react";
 
 const FAQ_ITEMS = [
@@ -41,7 +40,7 @@ export function FAQ() {
           <h2 data-rise className="serif-display text-[clamp(2.75rem,5vw,4.5rem)]">Questions</h2>
           <p className="mt-4 text-lg text-ink-secondary">
             Something else?{" "}
-            <a href="mailto:deepanshulathar@gmail.com" className="font-semibold text-primary-700 underline hover:text-primary-900">
+            <a href="mailto:gapl@143.lat" className="font-semibold text-primary-700 underline hover:text-primary-900">
               Email support
             </a>
           </p>
@@ -72,22 +71,21 @@ export function FAQ() {
                     />
                   </button>
                 </h3>
-                <AnimatePresence initial={false}>
-                  {isOpen && (
-                    <motion.div
-                      id={`faq-${i}`}
-                      initial={{ height: 0, opacity: 0 }}
-                      animate={{ height: "auto", opacity: 1 }}
-                      exit={{ height: 0, opacity: 0 }}
-                      transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
-                      className="overflow-hidden"
-                    >
-                      <p className="pb-6 pl-11 pr-8 max-w-[68ch] text-[0.9375rem] leading-relaxed text-ink-secondary">
-                        {item.a}
-                      </p>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
+                {/* Always in the DOM; CSS grid rows open it, so no JS height animation can leave it stuck at 0. */}
+                <div
+                  id={`faq-${i}`}
+                  role="region"
+                  aria-hidden={!isOpen}
+                  className={`grid transition-[grid-template-rows,opacity] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                    isOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
+                  }`}
+                >
+                  <div className="overflow-hidden">
+                    <p className="pb-6 pl-11 pr-8 max-w-[68ch] text-[0.9375rem] leading-relaxed text-ink-secondary">
+                      {item.a}
+                    </p>
+                  </div>
+                </div>
               </div>
             );
           })}

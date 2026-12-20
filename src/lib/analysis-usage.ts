@@ -3,13 +3,13 @@ import { getAdminDb } from "./firebase-admin";
 import { creditBalance } from "./plans";
 
 export class UsageLimitError extends Error {
-  constructor() {
-    super("You're out of credits. Buy a credit pack to run another analysis.");
+  constructor(action = "run another analysis") {
+    super(`You're out of credits. Buy a credit pack to ${action}.`);
   }
 }
 
 /** Takes one credit from the user, or throws UsageLimitError when the balance is empty. */
-export async function reserveAnalysis(uid: string) {
+export async function reserveAnalysis(uid: string, action?: string) {
   const db = getAdminDb();
   const userRef = db.collection("users").doc(uid);
 
@@ -19,7 +19,7 @@ export async function reserveAnalysis(uid: string) {
 
     if (data.suspended === true) throw new Error("This account is suspended.");
     const credits = creditBalance(data);
-    if (credits < 1) throw new UsageLimitError();
+    if (credits < 1) throw new UsageLimitError(action);
 
     transaction.set(
       userRef,

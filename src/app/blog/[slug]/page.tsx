@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
@@ -41,6 +42,13 @@ export async function generateStaticParams() {
 
 interface PageProps {
   params: Promise<{ slug: string }>;
+}
+
+export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+  const post = POSTS[(await params).slug];
+  if (!post) return {};
+  const description = post.content[0].slice(0, 155);
+  return { title: post.title, description, openGraph: { title: post.title, description, type: "article" } };
 }
 
 export default async function BlogPostPage({ params }: PageProps) {

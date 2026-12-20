@@ -14,16 +14,8 @@ import { EmptyState as EmptyNote, Loading, PageHeader, APP_PAGE } from "@/compon
 export default function DashboardPage() {
   const { user } = useAuth();
 
-  // Logged-out reports come straight from sessionStorage — derived during render, no effect.
-  const [reports, setReports] = useState<AnalysisResult[]>(() => {
-    if (user) return [];
-    try {
-      const stored = sessionStorage.getItem("gapl_last_report");
-      return stored ? [JSON.parse(stored)] : [];
-    } catch {
-      return [];
-    }
-  });
+  // Reports load from the server only, never from another session's cache.
+  const [reports, setReports] = useState<AnalysisResult[]>([]);
   const [loading, setLoading] = useState(() => !!user);
   const [loadError, setLoadError] = useState(false);
 

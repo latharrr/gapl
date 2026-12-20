@@ -12,7 +12,34 @@ export interface SendEmailOptions {
 }
 
 const isProduction = process.env.NODE_ENV === "production";
-const DEFAULT_FROM = "Gapl <onboarding@resend.dev>";
+const DEFAULT_FROM = "Gapl <gapl@143.lat>";
+
+/** RESEND_FROM_EMAIL may be a bare address (gapl@143.lat); give it the display name either way. */
+function fromAddress() {
+  const raw = (process.env.RESEND_FROM_EMAIL || DEFAULT_FROM).trim();
+  return raw.includes("<") ? raw : `Gapl <${raw}>`;
+}
+
+let readyCache: { ready: boolean; at: number } | null = null;
+
+/**
+ * Whether email can actually go out: a key is set and the sender's domain is verified in that
+ * Resend account. The UI hides "Email me this" until this is true. Cached for 10 minutes.
+ */
+export async function emailReady(): Promise<boolean> {
+  if (readyCache && Date.now() - readyCache.at < 10 * 60 * 1000) return readyCache.ready;
+  let ready = Boolean(process.env.RESEND_API_KEY) && !fromAddress().includes("@resend.dev");
+  if (ready) {
+    const domain = fromAddress().match(/@([^>\s]+)/)?.[1]?.toLowerCase();
+    const { data, error } = await resend.domains.list().catch((e) => ({ data: null, error: e }));
+    // A sending-only key can't list domains; then trust the configuration.
+    if (!error && data) {
+      ready = data.data.some((d) => d.name.toLowerCase() === domain && (d.status === "verified" || d.status === "partially_verified"));
+    }
+  }
+  readyCache = { ready, at: Date.now() };
+  return ready;
+}
 
 export async function sendEmail({ to, subject, html, tags }: SendEmailOptions) {
   if (apiKey === "re_mock_key" || !process.env.RESEND_API_KEY) {
@@ -30,7 +57,7 @@ Tags: ${JSON.stringify(tags || [])}
     return { success: true, id: `mock-msg-${Math.random().toString(36).substring(2, 11)}`, isMock: true };
   }
 
-  const from = process.env.RESEND_FROM_EMAIL || DEFAULT_FROM;
+  const from = fromAddress();
   if (isProduction && from.includes("@resend.dev")) {
     // Resend's shared test sender only delivers to the Resend account owner.
     console.error("[EMAIL] RESEND_FROM_EMAIL uses resend.dev; verify a sending domain in Resend and set RESEND_FROM_EMAIL.");
@@ -39,7 +66,7 @@ Tags: ${JSON.stringify(tags || [])}
   try {
     const response = await resend.emails.send({
       from,
-      replyTo: process.env.RESEND_REPLY_TO || "deepanshulathar@gmail.com",
+      replyTo: process.env.RESEND_REPLY_TO || "gapl@143.lat",
       to,
       subject,
       html,

@@ -6,12 +6,14 @@ import { Sheet, PageHeader, APP_PAGE } from "@/components/ui/Sheet";
 import { Input } from "@/components/ui/Input";
 import { useAuth } from "@/context/AuthContext";
 import { AlertTriangle, CheckCircle2 } from "lucide-react";
-import { updateUserProfile, logOut } from "@/lib/firebase";
+import { updateUserProfile, logOut, changePassword } from "@/lib/firebase";
+import { authErrorMessage } from "@/lib/auth-errors";
+import toast from "react-hot-toast";
 import { authFetch } from "@/lib/auth-fetch";
 
 export default function SettingsPage() {
-  const { user } = useAuth();
-  const [name, setName] = useState(user?.displayName || "");
+  const { user, userDoc } = useAuth();
+  const [name, setName] = useState(user?.displayName || (userDoc?.displayName as string | undefined) || "");
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -23,11 +25,39 @@ export default function SettingsPage() {
     try {
       await updateUserProfile(name.trim());
       setSaved(true);
+      toast.success("Profile saved");
       setTimeout(() => setSaved(false), 2000);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to update profile changes.");
+      // Shown here as a toast: the page's error line sits down in the danger zone.
+      toast.error(authErrorMessage(e, "Couldn't save your profile. Please try again."));
     } finally {
       setSaving(false);
+    }
+  };
+
+  // Google-only accounts have no password to change.
+  const hasPassword = !!user?.providerData.some((p) => p.providerId === "password");
+  const [showPassword, setShowPassword] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [changingPassword, setChangingPassword] = useState(false);
+
+  const handleChangePassword = async () => {
+    if (newPassword.length < 6) {
+      toast.error("Choose a new password of at least 6 characters.");
+      return;
+    }
+    setChangingPassword(true);
+    try {
+      await changePassword(currentPassword, newPassword);
+      toast.success("Password changed");
+      setShowPassword(false);
+      setCurrentPassword("");
+      setNewPassword("");
+    } catch (e) {
+      toast.error(authErrorMessage(e, "Couldn't change your password. Please try again."));
+    } finally {
+      setChangingPassword(false);
     }
   };
 
@@ -125,12 +155,55 @@ export default function SettingsPage() {
 
       <Sheet title="Security">
         <ul className="divide-y divide-border-DEFAULT">
-          <li className="flex items-center justify-between gap-4 px-4 sm:px-6 py-4">
-            <div>
-              <p className="font-semibold">Password</p>
-              <p className="text-sm text-ink-muted">Change the password for email sign-in</p>
+          <li className="px-4 sm:px-6 py-4 space-y-3">
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <p className="font-semibold">Password</p>
+                <p className="text-sm text-ink-muted">
+                  {hasPassword ? "Change the password for email sign-in" : "You sign in with Google, so there is no Gapl password to change"}
+                </p>
+              </div>
+              {hasPassword && !showPassword && (
+                <Button size="sm" variant="outline" onClick={() => setShowPassword(true)}>
+                  Change password
+                </Button>
+              )}
             </div>
-            {soon}
+            {hasPassword && showPassword && (
+              <form
+                className="grid gap-3 max-w-xl"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void handleChangePassword();
+                }}
+              >
+                <Input
+                  label="Current password"
+                  type="password"
+                  autoComplete="current-password"
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  id="settings-current-password"
+                />
+                <Input
+                  label="New password"
+                  type="password"
+                  autoComplete="new-password"
+                  hint="At least 6 characters"
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  id="settings-new-password"
+                />
+                <div className="flex gap-2">
+                  <Button type="submit" size="sm" disabled={!currentPassword || !newPassword || changingPassword} loading={changingPassword}>
+                    {changingPassword ? "Changing" : "Change password"}
+                  </Button>
+                  <Button type="button" size="sm" variant="outline" onClick={() => setShowPassword(false)}>
+                    Cancel
+                  </Button>
+                </div>
+              </form>
+            )}
           </li>
           <li className="flex items-center justify-between gap-4 px-4 sm:px-6 py-4">
             <div>

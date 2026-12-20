@@ -40,7 +40,7 @@ function SignupForm() {
     }
     setLoading(true);
     try {
-      const result = await signUpWithEmail(email, password);
+      const result = await signUpWithEmail(email, password, name);
       await createUserDocument(result.user, { displayName: name });
       trackEvent("signup", {
         userId: result.user.uid,

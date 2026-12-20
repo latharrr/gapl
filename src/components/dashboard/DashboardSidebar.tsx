@@ -46,7 +46,8 @@ function SidebarContent({ onClose }: { onClose?: () => void }) {
     router.push("/");
   };
 
-  const name = user?.displayName || "User";
+  // The Firestore profile holds the name typed at signup; Auth may not.
+  const name = (userDoc?.displayName as string | undefined) || user?.displayName || "User";
   const credits = creditBalance(userDoc ?? {});
 
   return (

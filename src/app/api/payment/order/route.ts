@@ -16,8 +16,9 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const keyId = process.env.RAZORPAY_KEY_ID;
-    const keySecret = process.env.RAZORPAY_KEY_SECRET;
+    // Trimmed: a pasted newline in either value makes Razorpay answer 401 "Authentication failed".
+    const keyId = process.env.RAZORPAY_KEY_ID?.trim();
+    const keySecret = process.env.RAZORPAY_KEY_SECRET?.trim();
     if (!keyId || !keySecret) return NextResponse.json({ error: "Payment gateway is not configured." }, { status: 503 });
 
     const body = await req.json();
@@ -48,7 +49,13 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ orderId: order.id, amount: order.amount, currency: order.currency });
   } catch (error) {
-    console.error("Razorpay order error:", error);
-    return NextResponse.json({ error: "Failed to create payment order." }, { status: 500 });
+    const requestId = crypto.randomUUID();
+    // Razorpay rejects with { statusCode, error: { code, description } }, not an Error instance.
+    const rz = error as { statusCode?: number; error?: { code?: string; description?: string } };
+    console.error(`Razorpay order error [${requestId}]:`, rz?.statusCode, rz?.error?.code, rz?.error?.description, error);
+    return NextResponse.json(
+      { error: "Payment isn't available right now, nothing was charged.", requestId },
+      { status: 500 }
+    );
   }
 }
