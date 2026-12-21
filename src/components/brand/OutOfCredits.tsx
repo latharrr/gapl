@@ -12,7 +12,7 @@ export function OutOfCredits({ credits, uses, onDismiss }: { credits: number; us
             {credits} credit{credits === 1 ? "" : "s"} left
           </p>
           <p className="mt-2 text-[0.9375rem] text-ink-secondary">
-            Each {uses} uses one credit. Packs start at ₹99 for 4 credits, paid once, and credits never expire.
+            Each {uses}{" "}uses one credit. Packs start at ₹99 for 4 credits, paid once, and credits never expire.
             Your answers are kept, so you won&apos;t have to start over.
           </p>
           <div className="mt-5 flex flex-col sm:flex-row gap-2">

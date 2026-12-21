@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 export const metadata: Metadata = {
   title: "Sample report",
   description: "An illustrative Gapl report: the recruiter's verdict, readiness breakdown, career gaps and what to build to close them.",
+  alternates: { canonical: "/demo" },
 };
 
 // Static illustrative data — clearly labelled as a sample, not real AI output.

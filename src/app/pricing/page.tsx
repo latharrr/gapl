@@ -7,6 +7,7 @@ import { FAQ } from "@/components/landing/FAQ";
 export const metadata: Metadata = {
   title: "Pricing",
   description: "Start free with one analysis. Then buy credits once, from ₹99 for 4. No subscription, and credits never expire.",
+  alternates: { canonical: "/pricing" },
 };
 
 // Rendered per request so a stale prerender of old plans can never be served again.

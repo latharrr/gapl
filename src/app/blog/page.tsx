@@ -7,6 +7,7 @@ import { Footer } from "@/components/layout/Footer";
 export const metadata: Metadata = {
   title: "Blog",
   description: "Insights on application readiness, resume reviews, and breaking into tech.",
+  alternates: { canonical: "/blog" },
 };
 
 const POSTS = [

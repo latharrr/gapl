@@ -14,6 +14,7 @@ import { SmoothScroll } from "@/components/motion/SmoothScroll";
 import { PriceList } from "@/components/landing/PriceList";
 import { FAQ } from "@/components/landing/FAQ";
 import { CTASection } from "@/components/landing/CTASection";
+import { SITE_URL } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: "Gapl — See what a recruiter sees in your resume",
@@ -34,7 +35,10 @@ export const metadata: Metadata = {
     description:
       "Your resume, read the way a recruiter reads it. The verdict, the reason, and what to build next.",
     type: "website",
-    url: "https://gapl.vercel.app",
+    url: SITE_URL,
+  },
+  alternates: {
+    canonical: "/",
   },
   twitter: {
     card: "summary_large_image",

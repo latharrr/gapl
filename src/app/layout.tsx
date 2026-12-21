@@ -5,6 +5,7 @@ import localFont from "next/font/local";
 import "./globals.css";
 import { AuthProvider } from "@/context/AuthContext";
 import { Toasts } from "@/components/brand/Toasts";
+import { SITE_URL } from "@/lib/site";
 
 // Mona Sans: every UI word and figure. CMU Serif: resume text only (the LaTeX resume students know).
 const mona = Mona_Sans({
@@ -40,7 +41,7 @@ export const metadata: Metadata = {
   },
   description:
     "Recruiters give your resume six seconds. Gapl shows what they saw, the line that sank it, and what to build to get shortlisted.",
-  metadataBase: new URL("https://gapl.vercel.app"),
+  metadataBase: new URL(SITE_URL),
   robots: {
     index: true,
     follow: true,
@@ -69,7 +70,7 @@ export default function RootLayout({
               "@context": "https://schema.org",
               "@type": "WebSite",
               name: "Gapl",
-              url: "https://gapl.vercel.app",
+              url: SITE_URL,
               description:
                 "Recruiters give your resume six seconds. Gapl shows what they saw, the line that sank it, and what to build to get shortlisted.",
             }),

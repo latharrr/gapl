@@ -18,6 +18,7 @@ import {
 import { Download, Share2, ArrowRight, ArrowLeft, Mail, Check } from "lucide-react";
 import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
+import { SITE_HOST } from "@/lib/site";
 import { authFetch } from "@/lib/auth-fetch";
 import { cn } from "@/lib/utils";
 import { readLastReport } from "@/lib/report-cache";
@@ -514,7 +515,7 @@ export default function ReportPage() {
               </div>
 
               <div className="flex items-center justify-between px-4 sm:px-6 py-3 border-t border-border-DEFAULT">
-                <span className="text-xs text-ink-muted">gapl.vercel.app</span>
+                <span className="text-xs text-ink-muted">{SITE_HOST}</span>
                 <Button size="sm" onClick={shareSummary}>
                   <Share2 size={14} /> {shared ? "Copied" : "Share"}
                 </Button>

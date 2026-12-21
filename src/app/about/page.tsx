@@ -4,6 +4,7 @@ import { ReadingPage } from "@/components/layout/ReadingPage";
 export const metadata: Metadata = {
   title: "About Us",
   description: "Learn about the mission behind Gapl: Application Readiness Intelligence.",
+  alternates: { canonical: "/about" },
 };
 
 export default function AboutPage() {

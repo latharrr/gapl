@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ImageResponse } from "next/og";
+import { SITE_HOST } from "@/lib/site";
 
 export const alt = "Gapl — Six seconds. Here's what they saw.";
 export const size = { width: 1200, height: 630 };
@@ -67,7 +68,7 @@ export default async function OpengraphImage() {
             REJECT
           </div>
           <div style={{ fontSize: 28, fontWeight: 500, color: "#a7a9b2" }}>
-            Your resume, read the way a recruiter reads it. gapl.vercel.app
+            {`Your resume, read the way a recruiter reads it. ${SITE_HOST}`}
           </div>
         </div>
       </div>

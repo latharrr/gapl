@@ -48,7 +48,12 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const post = POSTS[(await params).slug];
   if (!post) return {};
   const description = post.content[0].slice(0, 155);
-  return { title: post.title, description, openGraph: { title: post.title, description, type: "article" } };
+  return {
+    title: post.title,
+    description,
+    alternates: { canonical: `/blog/${(await params).slug}` },
+    openGraph: { title: post.title, description, type: "article" },
+  };
 }
 
 export default async function BlogPostPage({ params }: PageProps) {
