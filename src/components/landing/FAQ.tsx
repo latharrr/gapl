@@ -40,7 +40,7 @@ export function FAQ() {
           <h2 data-rise className="serif-display text-[clamp(2.75rem,5vw,4.5rem)]">Questions</h2>
           <p className="mt-4 text-lg text-ink-secondary">
             Something else?{" "}
-            <a href="mailto:hey@gapl.143.lat" className="font-semibold text-primary-700 underline hover:text-primary-900">
+            <a href="mailto:gapl@143.lat" className="font-semibold text-primary-700 underline hover:text-primary-900">
               Email support
             </a>
           </p>

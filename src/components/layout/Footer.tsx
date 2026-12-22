@@ -24,7 +24,7 @@ const COLUMNS = [
     links: [
       { label: "About", href: "/about" },
       { label: "Blog", href: "/blog" },
-      { label: "Email support", href: "mailto:hey@gapl.143.lat" },
+      { label: "Email support", href: "mailto:gapl@143.lat" },
     ],
   },
 ];

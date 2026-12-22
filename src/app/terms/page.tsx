@@ -51,8 +51,8 @@ export default function TermsOfServicePage() {
             <h2>8. Contact Information</h2>
             <p>
               If you have any questions regarding these Terms of Service, please reach out to us at{" "}
-              <a href="mailto:hey@gapl.143.lat" className="text-primary-600 font-medium hover:underline">
-                hey@gapl.143.lat
+              <a href="mailto:gapl@143.lat" className="text-primary-600 font-medium hover:underline">
+                gapl@143.lat
               </a>.
             </p>
           </ReadingPage>

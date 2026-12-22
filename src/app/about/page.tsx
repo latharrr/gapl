@@ -31,8 +31,8 @@ export default function AboutPage() {
             <h2>Contact the Team</h2>
             <p>
               Have feedback, questions, or ideas? We are always listening. Drop us a line at{" "}
-              <a href="mailto:hey@gapl.143.lat">
-                hey@gapl.143.lat
+              <a href="mailto:gapl@143.lat">
+                gapl@143.lat
               </a>.
             </p>
           </ReadingPage>
