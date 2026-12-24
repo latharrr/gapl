@@ -25,20 +25,17 @@ async function loadProviderHealth(): Promise<ProviderHealth[] | null> {
   return data?.providerHealth ?? null;
 }
 
+// Keys match the provider_health documents the AI gateway writes.
 const PROVIDERS_LIST = [
-  { key: "groq", name: "Groq API" },
-  { key: "openai", name: "OpenAI API" },
   { key: "anthropic", name: "Anthropic API" },
-  { key: "gemini", name: "Gemini API" },
-  { key: "deepseek", name: "DeepSeek API" },
-  { key: "mistral", name: "Mistral API" },
-  { key: "openrouter", name: "OpenRouter" },
+  { key: "freemodel", name: "FreeModel (backup)" },
+  { key: "groq", name: "Groq API (backup)" },
 ];
 
 export default function AdminHealthPage() {
   const { user } = useAuth();
   const [loading, setLoading] = useState(true);
-  const [pinging, setPinging] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [healthData, setHealthData] = useState<ProviderHealth[]>([]);
 
   const fetchHealth = async () => {
@@ -76,12 +73,10 @@ export default function AdminHealthPage() {
     };
   }, [user]);
 
-  const handlePingServices = async () => {
-    setPinging(true);
+  const handleRefresh = async () => {
+    setRefreshing(true);
     await fetchHealth();
-    setTimeout(() => {
-      setPinging(false);
-    }, 1000);
+    setRefreshing(false);
   };
 
   if (loading) {
@@ -98,10 +93,10 @@ export default function AdminHealthPage() {
       <div className="flex justify-between items-center gap-4 flex-wrap">
         <div>
           <h1 className="display text-[clamp(1.9rem,4vw,2.6rem)]">System health</h1>
-          <p className="mt-1.5 text-[0.9375rem] text-ink-secondary">Live status checking and resources usage dashboard</p>
+          <p className="mt-1.5 text-[0.9375rem] text-ink-secondary">Success rate and speed of the AI providers, from real calls</p>
         </div>
-        <Button variant="outline" size="sm" onClick={handlePingServices} loading={pinging} className="text-xs text-ink border-border-DEFAULT hover:bg-surface-subtle">
-          Ping Services
+        <Button variant="outline" size="sm" onClick={handleRefresh} loading={refreshing} className="text-xs text-ink border-border-DEFAULT hover:bg-surface-subtle">
+          Refresh
         </Button>
       </div>
 

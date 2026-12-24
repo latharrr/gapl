@@ -10,12 +10,10 @@ const score = (v: unknown, label: string) => {
 };
 
 /**
- * Checks the AI's CV-builder JSON and fills every field the CV builder page and
- * preview read, so a missing field can't show NaN scores or crash the page after
- * a credit was taken. Throws when the essentials (name, scores) are missing so
- * the caller refunds the credit.
+ * The printable part of a CV, with every field present and capped. Also used on the CV the
+ * browser posts back to be emailed. Throws when there is no name.
  */
-export function validateCvResult(payload: unknown) {
+export function cleanCvDocument(payload: unknown) {
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) throw new Error("CV result is missing.");
   const r = payload as Record<string, unknown>;
   const name = str(r.name, 120);
@@ -36,6 +34,20 @@ export function validateCvResult(payload: unknown) {
     })),
     projects: objs(r.projects, 15).map((p) => ({ name: str(p.name), description: str(p.description, 1500) })),
     activities: strs(r.activities, 15),
+  };
+}
+
+/**
+ * Checks the AI's CV-builder JSON and fills every field the CV builder page and
+ * preview read, so a missing field can't show NaN scores or crash the page after
+ * a credit was taken. Throws when the essentials (name, scores) are missing so
+ * the caller refunds the credit.
+ */
+export function validateCvResult(payload: unknown) {
+  const document = cleanCvDocument(payload);
+  const r = payload as Record<string, unknown>;
+  return {
+    ...document,
     atsScore: score(r.atsScore, "ATS score"),
     originalAtsScore: score(r.originalAtsScore, "original ATS score"),
     keywordsInjected: strs(r.keywordsInjected, 15),

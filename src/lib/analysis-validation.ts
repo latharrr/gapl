@@ -1,4 +1,4 @@
-import { type AnalysisResult, type CareerGap, type ReadinessBreakdown, type RecruiterVerdict, type RoadmapWeek } from "@/types/analysis";
+import type { AnalysisResult, CareerGap, ReadinessBreakdown, RecruiterVerdict, RoadmapWeek } from "@/types/analysis";
 
 function record(value: unknown, label: string): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) {

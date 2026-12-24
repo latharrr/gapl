@@ -123,6 +123,7 @@ export async function POST(req: NextRequest) {
       reserved = true;
       const { parsed } = await generateAICall("resume-optimization", prompt, {
         userId: user.uid,
+        validate: validateTailoredResume,
       });
 
       return NextResponse.json({ result: validateTailoredResume(parsed) });

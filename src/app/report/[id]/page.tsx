@@ -23,6 +23,7 @@ import { authFetch } from "@/lib/auth-fetch";
 import { cn } from "@/lib/utils";
 import { readLastReport } from "@/lib/report-cache";
 import { useEmailReady } from "@/lib/use-email-ready";
+import { useRoadmapProgress } from "@/hooks/use-roadmap-progress";
 
 // "Save as PDF" prints this page: A4, report only, no nav, buttons or app chrome.
 const REPORT_PRINT_CSS = `
@@ -76,68 +77,7 @@ export default function ReportPage() {
   };
   const [activeTab, setActiveTab] = useState<"overview" | "verdict" | "skills" | "roadmap">("overview");
   const [shareCardType, setShareCardType] = useState<"verdict" | "readiness" | "gaps">("verdict");
-  const [completedTasks, setCompletedTasks] = useState<Set<string>>(new Set());
-
-  interface RoadmapDoc {
-    reportId: string;
-    userId: string;
-    startedAt: string;
-    completedTasks: string[];
-    completionPercentage: number;
-    targetReadiness: number;
-    currentReadiness: number;
-  }
-  const [roadmapData, setRoadmapData] = useState<RoadmapDoc | null>(null);
-
-  const toggleTask = async (taskId: string) => {
-    if (!result) return;
-    
-    let nextSet: Set<string> = new Set();
-    setCompletedTasks((prev) => {
-      const next = new Set(prev);
-      if (next.has(taskId)) next.delete(taskId); else next.add(taskId);
-      nextSet = next;
-      return next;
-    });
-
-    const nextArray = Array.from(nextSet);
-    const total = result.roadmap.reduce((acc, w) => acc + w.tasks.length, 0);
-    const done = nextArray.length;
-    const pct = total > 0 ? Math.round((done / total) * 100) : 0;
-    const target = roadmapData?.targetReadiness || 88;
-    const current = Math.min(
-      target,
-      Math.round(result.readiness + (pct / 100) * (target - result.readiness))
-    );
-
-    setRoadmapData((prev) => {
-      if (!prev) return null;
-      return {
-        ...prev,
-        completedTasks: nextArray,
-        completionPercentage: pct,
-        currentReadiness: current,
-      };
-    });
-
-    import("@/lib/analytics").then(({ trackEvent }) => {
-      trackEvent("task_completed");
-      if (done === 1) trackEvent("roadmap_started");
-    });
-
-    try {
-      await authFetch(`/api/roadmaps/${params.id}`, {
-        method: "PATCH",
-        body: JSON.stringify({
-          completedTasks: nextArray,
-          completionPercentage: pct,
-          currentReadiness: current,
-        }),
-      });
-    } catch (err) {
-      console.error("Failed to sync progress:", err);
-    }
-  };
+  const { completedTasks, targetReadiness, toggleTask } = useRoadmapProgress(result?.id ?? null);
 
   useEffect(() => {
     async function loadReport() {
@@ -175,21 +115,6 @@ export default function ReportPage() {
       }
 
       setResult(initialReport);
-
-      // 3. Load the corresponding roadmap document
-      try {
-        const res = await authFetch(`/api/roadmaps/${params.id}`);
-        const data = await res.json();
-        if (res.ok && data.roadmap) {
-          setRoadmapData(data.roadmap);
-          if (Array.isArray(data.roadmap.completedTasks)) {
-            setCompletedTasks(new Set(data.roadmap.completedTasks));
-          }
-        }
-      } catch (err) {
-        console.error("Error loading roadmap from DB:", err);
-      }
-
       setLoading(false);
     }
 
@@ -210,7 +135,6 @@ export default function ReportPage() {
   const progress = totalTasks > 0 ? Math.round((doneTasks / totalTasks) * 100) : 0;
 
   const initialReadiness = result.readiness;
-  const targetReadiness = roadmapData?.targetReadiness || 88;
   const currentReadiness = Math.min(
     targetReadiness,
     Math.round(initialReadiness + (progress / 100) * (targetReadiness - initialReadiness))

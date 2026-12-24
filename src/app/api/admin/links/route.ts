@@ -101,6 +101,10 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ success: true, shortlink, id: cleanedSlug || shortlink.split("/").pop() });
   } catch (err: unknown) {
+    // Firestore ALREADY_EXISTS (gRPC code 6): the custom slug belongs to another link.
+    if ((err as { code?: number })?.code === 6) {
+      return NextResponse.json({ error: "That slug is already in use. Choose another." }, { status: 409 });
+    }
     console.error("Failed to create manual trackable link:", err);
     const message = err instanceof Error ? err.message : undefined;
     return NextResponse.json({ error: message || "Failed to generate link." }, { status: 500 });

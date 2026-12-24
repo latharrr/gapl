@@ -12,14 +12,19 @@ export async function GET(req: NextRequest) {
 
 
     // 1. Server-Side Aggregations (Cheap & Scalable!)
-    const totalUsersCountSnap = await getCountFromServer(collection(db, "users"));
-    const totalReportsCountSnap = await getCountFromServer(collection(db, "reports"));
+    const [totalUsersCountSnap, totalReportsCountSnap, healthSnap] = await Promise.all([
+      getCountFromServer(collection(db, "users")),
+      getCountFromServer(collection(db, "reports")),
+      getDocs(collection(db, "provider_health")),
+    ]);
     const totalUsers = totalUsersCountSnap.data().count;
     const totalReports = totalReportsCountSnap.data().count;
 
-    // Fetch health status
-    const healthSnap = await getDocs(collection(db, "provider_health"));
-    const providerHealth = healthSnap.docs.map((d) => d.data());
+    const providerHealth = healthSnap.docs.map((d) => {
+      const data = d.data();
+      const requests = Number(data.requests) || 0;
+      return { ...data, uptime: requests > 0 ? parseFloat(((Number(data.successes) / requests) * 100).toFixed(1)) : null };
+    });
 
     // Retrieve only recent data (last 30 days) to construct trend lines and perform daily calculations
     const thirtyDaysAgo = new Date();
@@ -40,7 +45,8 @@ export async function GET(req: NextRequest) {
       getDocs(eventsQuery).catch((): { docs: never[] } => ({ docs: [] })),
     ]);
 
-    const users = usersSnap.docs.map((d) => d.data() ?? {});
+    const users = usersSnap.docs.map((d) => ({ ...d.data(), uid: d.id }) as FirebaseFirestore.DocumentData);
+    const emailByUid = new Map(users.map((u) => [u.uid, u.email]));
     const reports = reportsSnap.docs.map((d) => d.data() ?? {});
     const payments = paymentsSnap.docs.map((d) => d.data() ?? {});
     const aiCalls = aiCallsSnap.docs.map((d) => d.data() ?? {});
@@ -170,8 +176,7 @@ export async function GET(req: NextRequest) {
 
       if (!costByUser[uid]) {
         // Look up user email from users list
-        const matched = users.find(u => u.uid === uid);
-        costByUser[uid] = { email: matched?.email || uid, cost: 0 };
+        costByUser[uid] = { email: emailByUid.get(uid) || uid, cost: 0 };
       }
       costByUser[uid].cost += cost;
     });

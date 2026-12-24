@@ -1,4 +1,7 @@
-import { Firestore } from "firebase-admin/firestore";
+import type { Firestore } from "firebase-admin/firestore";
+import { toDate } from "./timestamps.ts";
+
+const DAY = 24 * 60 * 60 * 1000;
 
 export interface Alert {
   id: string;
@@ -6,183 +9,164 @@ export interface Alert {
   title: string;
   message: string;
   metric: string;
-  yesterday: string;
+  /** What the metric is judged against: the limit it crossed, or the earlier period. */
+  reference: { label: string; value: string };
 }
 
-export async function computeAlerts(db: Firestore): Promise<Alert[]> {
-  const now = new Date();
-  const twoDaysAgo = new Date(now.getTime() - 2 * 24 * 60 * 60 * 1000);
-  const nineDaysAgo = new Date(now.getTime() - 9 * 24 * 60 * 60 * 1000);
-  const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+type Doc = Record<string, unknown>;
 
-  // 1. Fetch relevant databases
-  const messagesSnap = await db.collection("email_messages").get();
-  const messages = messagesSnap.docs.map((d) => d.data());
+export interface AlertInputs {
+  /** Email messages from the last 30 days. */
+  messages: Doc[];
+  /** Payments and reports from the last 9 days. */
+  payments: Doc[];
+  reports: Doc[];
+  /** AI calls from the last 7 days. */
+  aiCalls: Doc[];
+  /** Resend webhooks refused in the last 7 days. */
+  webhookFailures: number;
+}
 
-  const paymentsSnap = await db.collection("payments").get();
-  const payments = paymentsSnap.docs.map((d) => d.data());
+export const WEBHOOK_FAILURE_ACTION = "webhook_verification_failed";
 
-  const reportsSnap = await db.collection("reports").get();
-  const reports = reportsSnap.docs.map((d) => d.data());
+const DELIVERED = new Set(["delivered", "opened", "clicked"]);
+const OPENED = new Set(["opened", "clicked"]);
 
-  const aiCallsSnap = await db.collection("ai_calls").get();
-  const aiCalls = aiCallsSnap.docs.map((d) => d.data());
+const percent = (part: number, whole: number) => (whole > 0 ? (part / whole) * 100 : 0);
+const withStatus = (docs: Doc[], status: string) => docs.filter((d) => d.status === status).length;
 
-  const auditLogsSnap = await db.collection("audit_logs")
-    .where("action", "==", "webhook_verification_failed")
-    .get();
-  const webhookFailuresCount = auditLogsSnap.size;
+function countBetween(docs: Doc[], from: number, to: number) {
+  return docs.filter((d) => {
+    const at = toDate(d.createdAt)?.getTime();
+    return at !== undefined && at >= from && at < to;
+  }).length;
+}
 
+export function evaluateAlerts(inputs: AlertInputs, now = Date.now()): Alert[] {
+  const { messages, payments, reports, aiCalls, webhookFailures } = inputs;
   const alerts: Alert[] = [];
+  const limit = (value: string) => ({ label: "Limit", value });
 
-  // --- ALERT 1: Bounce Rate > 5% ---
-  const totalSent = messages.length;
-  const bounced = messages.filter((m) => m.status === "bounced").length;
-  const bounceRate = totalSent > 0 ? (bounced / totalSent) * 100 : 0;
+  const bounceRate = percent(withStatus(messages, "bounced"), messages.length);
   if (bounceRate > 5) {
     alerts.push({
       id: "bounce_rate_high",
       type: "danger",
       title: "High Bounce Rate Detected",
-      message: `Current bounce rate is ${bounceRate.toFixed(1)}% (Threshold: 5%). Potential risk of inbox blacklisting.`,
+      message: `${bounceRate.toFixed(1)}% of email sent in the last 30 days bounced (limit: 5%). Inbox providers may start blocking the domain.`,
       metric: `${bounceRate.toFixed(1)}%`,
-      yesterday: "1.2%",
+      reference: limit("5%"),
     });
   }
 
-  // --- ALERT 2: Spam Complaints > 1% ---
-  const complaints = messages.filter((m) => m.status === "complained").length;
-  const complaintRate = totalSent > 0 ? (complaints / totalSent) * 100 : 0;
+  const complaintRate = percent(withStatus(messages, "complained"), messages.length);
   if (complaintRate > 1) {
     alerts.push({
       id: "spam_complaints_high",
       type: "danger",
       title: "Critical Spam Complaints Spike",
-      message: `Spam complaint rate is ${complaintRate.toFixed(1)}% (Threshold: 1%). Yahoo and Google inbox filters may quarantine outbound mail.`,
+      message: `${complaintRate.toFixed(1)}% of email sent in the last 30 days was marked as spam (limit: 1%). Yahoo and Google may quarantine outbound mail.`,
       metric: `${complaintRate.toFixed(1)}%`,
-      yesterday: "0.05%",
+      reference: limit("1%"),
     });
   }
 
-  // --- ALERT 3: Payment Conversion Drops 50% ---
-  const reportsA = reports.filter((r) => {
-    const d = r.createdAtIso
-      ? new Date(r.createdAtIso)
-      : r.createdAt
-      ? typeof r.createdAt.toDate === "function"
-        ? r.createdAt.toDate()
-        : new Date(r.createdAt)
-      : null;
-    return d && d >= twoDaysAgo;
-  }).length;
-  const paymentsA = payments.filter((p) => {
-    const d = p.createdAt ? new Date(p.createdAt) : null;
-    return d && d >= twoDaysAgo && p.status === "captured";
-  }).length;
-  const convRateA = reportsA > 0 ? paymentsA / reportsA : 0;
-
-  const reportsB = reports.filter((r) => {
-    const d = r.createdAtIso
-      ? new Date(r.createdAtIso)
-      : r.createdAt
-      ? typeof r.createdAt.toDate === "function"
-        ? r.createdAt.toDate()
-        : new Date(r.createdAt)
-      : null;
-    return d && d >= nineDaysAgo && d < twoDaysAgo;
-  }).length;
-  const paymentsB = payments.filter((p) => {
-    const d = p.createdAt ? new Date(p.createdAt) : null;
-    return d && d >= nineDaysAgo && d < twoDaysAgo && p.status === "captured";
-  }).length;
-  const convRateB = reportsB > 0 ? paymentsB / reportsB : 0;
-
-  if (convRateB > 0 && convRateA <= convRateB * 0.5) {
+  // Payments per report: the last 2 days against the 7 days before them.
+  const captured = payments.filter((p) => p.status === "captured");
+  const split = now - 2 * DAY;
+  const conversion = (from: number, to: number) => percent(countBetween(captured, from, to), countBetween(reports, from, to));
+  const recentConversion = conversion(split, now + DAY);
+  const earlierConversion = conversion(now - 9 * DAY, split);
+  if (earlierConversion > 0 && recentConversion <= earlierConversion * 0.5) {
     alerts.push({
       id: "payment_conversion_drop",
       type: "danger",
       title: "Payment Conversion Dropped 50%+",
-      message: `Conversion rate dropped to ${(convRateA * 100).toFixed(1)}% recently, down from ${(convRateB * 100).toFixed(1)}% in the previous period. Check checkout funnel or payment gateways.`,
-      metric: `${(convRateA * 100).toFixed(1)}%`,
-      yesterday: `${(convRateB * 100).toFixed(1)}%`,
+      message: `Conversion fell to ${recentConversion.toFixed(1)}% in the last 2 days, from ${earlierConversion.toFixed(1)}% in the 7 days before. Check the checkout and the payment gateway.`,
+      metric: `${recentConversion.toFixed(1)}%`,
+      reference: { label: "Previous 7 days", value: `${earlierConversion.toFixed(1)}%` },
     });
   }
 
-  // --- ALERT 4: Report Generation Failures Spike > 5% ---
-  const recentAiCalls = aiCalls.filter((c) => {
-    const d = c.timestamp ? new Date(c.timestamp) : null;
-    return d && d >= sevenDaysAgo;
-  });
-  const failedAiCalls = recentAiCalls.filter((c) => c.status === "error");
-  const aiFailureRate = recentAiCalls.length > 0 ? (failedAiCalls.length / recentAiCalls.length) * 100 : 0;
+  const aiFailureRate = percent(withStatus(aiCalls, "error"), aiCalls.length);
   if (aiFailureRate > 5) {
     alerts.push({
       id: "report_generation_failed",
       type: "warning",
       title: "Report Generation Failures Spike",
-      message: `AI resume parsing failures hit ${aiFailureRate.toFixed(1)}% (Threshold: 5%). Check LLM gateway latency or JSON alignment.`,
+      message: `${aiFailureRate.toFixed(1)}% of AI calls failed in the last 7 days (limit: 5%). Check the AI logs for the error.`,
       metric: `${aiFailureRate.toFixed(1)}%`,
-      yesterday: "0.8%",
+      reference: limit("5%"),
     });
   }
 
-  // --- ALERT 5: Open Rate Drops Below 20% ---
-  const campaignOpenRates: Record<string, { delivered: number; opened: number }> = {};
-  messages.forEach((m) => {
-    const campId = m.campaignId;
-    if (!campaignOpenRates[campId]) {
-      campaignOpenRates[campId] = { delivered: 0, opened: 0 };
-    }
-    if (["delivered", "opened", "clicked"].includes(m.status)) {
-      campaignOpenRates[campId].delivered += 1;
-    }
-    if (["opened", "clicked"].includes(m.status)) {
-      campaignOpenRates[campId].opened += 1;
-    }
-  });
+  const campaigns = new Map<string, { delivered: number; opened: number }>();
+  for (const message of messages) {
+    const status = String(message.status);
+    if (!DELIVERED.has(status)) continue;
+    const id = String(message.campaignId || "unknown_campaign");
+    const stats = campaigns.get(id) ?? { delivered: 0, opened: 0 };
+    stats.delivered += 1;
+    if (OPENED.has(status)) stats.opened += 1;
+    campaigns.set(id, stats);
+  }
+  for (const [id, stats] of campaigns) {
+    const openRate = percent(stats.opened, stats.delivered);
+    if (stats.delivered < 5 || openRate >= 20) continue;
+    alerts.push({
+      id: `open_rate_low_${id}`,
+      type: "warning",
+      title: `Low Open Rate: ${id.replace(/_/g, " ")}`,
+      message: `Campaign "${id}" was opened by ${openRate.toFixed(1)}% of recipients in the last 30 days (target: 20%). Check deliverability and the subject line.`,
+      metric: `${openRate.toFixed(1)}%`,
+      reference: { label: "Target", value: "20%" },
+    });
+  }
 
-  Object.entries(campaignOpenRates).forEach(([campId, stats]) => {
-    const openPct = stats.delivered > 0 ? (stats.opened / stats.delivered) * 100 : 0;
-    if (stats.delivered >= 5 && openPct < 20) {
-      alerts.push({
-        id: `open_rate_low_${campId}`,
-        type: "warning",
-        title: `Low Open Rate: ${campId.replace(/_/g, " ")}`,
-        message: `Campaign "${campId}" open rate is at ${openPct.toFixed(1)}% (Threshold: 20%). Deliverability or subject line optimization required.`,
-        metric: `${openPct.toFixed(1)}%`,
-        yesterday: "48%",
-      });
-    }
-  });
-
-  // --- ALERT 6: Webhook Failures Detected ---
-  if (webhookFailuresCount > 0) {
+  if (webhookFailures > 0) {
     alerts.push({
       id: "webhook_failures_detected",
       type: "danger",
       title: "Webhook Verification Failures Detected",
-      message: `${webhookFailuresCount} Resend webhook signature validation failures recorded. Check RESEND_WEBHOOK_SECRET settings.`,
-      metric: `${webhookFailuresCount} Errors`,
-      yesterday: "0 Errors",
+      message: `${webhookFailures} Resend webhooks failed signature checks in the last 7 days. Check RESEND_WEBHOOK_SECRET.`,
+      metric: `${webhookFailures} Errors`,
+      reference: limit("0"),
     });
   }
 
-  // --- ALERT 7: Resend Delivery Failures Detected ---
-  const recentFailures = messages.filter((m) => {
-    const d = m.sentAt ? new Date(m.sentAt) : null;
-    return d && d >= sevenDaysAgo && m.status === "failed";
-  }).length;
-
-  if (recentFailures > 0) {
+  const sendFailures = messages.filter((m) => m.status === "failed" && (toDate(m.sentAt)?.getTime() ?? 0) >= now - 7 * DAY).length;
+  if (sendFailures > 0) {
     alerts.push({
       id: "resend_delivery_failures",
       type: "danger",
       title: "Resend SDK Transmission Failures",
-      message: `${recentFailures} email delivery dispatches failed due to SDK connection errors or invalid keys. Check Resend panel status.`,
-      metric: `${recentFailures} Failures`,
-      yesterday: "0 Failures",
+      message: `${sendFailures} emails could not be handed to Resend in the last 7 days. Check the API key and the Resend status page.`,
+      metric: `${sendFailures} Failures`,
+      reference: limit("0"),
     });
   }
 
   return alerts;
+}
+
+export async function computeAlerts(db: Firestore): Promise<Alert[]> {
+  const now = Date.now();
+  const since = (days: number) => new Date(now - days * DAY);
+  const [messages, payments, reports, aiCalls, refusals] = await Promise.all([
+    db.collection("email_messages").where("sentAt", ">=", since(30).toISOString()).select("status", "campaignId", "sentAt").get(),
+    db.collection("payments").where("createdAt", ">=", since(9)).select("status", "createdAt").get(),
+    db.collection("reports").where("createdAt", ">=", since(9)).select("createdAt").get(),
+    db.collection("ai_calls").where("timestamp", ">=", since(7).toISOString()).select("status").get(),
+    db.collection("audit_logs").where("action", "==", WEBHOOK_FAILURE_ACTION).get(),
+  ]);
+  const data = (snap: FirebaseFirestore.QuerySnapshot): Doc[] => snap.docs.map((d) => d.data());
+
+  const webhookFailures = data(refusals)
+    .filter((d) => (toDate(d.timestamp)?.getTime() ?? 0) >= since(7).getTime())
+    .reduce((sum, d) => sum + (Number(d.count) || 1), 0);
+
+  return evaluateAlerts(
+    { messages: data(messages), payments: data(payments), reports: data(reports), aiCalls: data(aiCalls), webhookFailures },
+    now
+  );
 }

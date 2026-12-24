@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { motion, AnimatePresence } from "framer-motion";
 import { useLenis } from "lenis/react";
 import { Button } from "@/components/ui/Button";
 import { Wordmark } from "@/components/brand/Wordmark";
@@ -127,15 +126,8 @@ export function Navbar({ app = false }: { app?: boolean } = {}) {
         </nav>
       </header>
 
-      <AnimatePresence>
         {mobileOpen && (
-          <motion.div
-            initial={{ opacity: 0, y: -6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
-            transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-            className={cn("fixed top-16 left-0 right-0 bottom-0 z-40 md:hidden", "landing")}
-          >
+          <div className="enter-fade landing fixed top-16 left-0 right-0 bottom-0 z-40 md:hidden">
             <div className="px-4 pt-2 pb-6">
               {links.map((link) => (
                 <Link
@@ -165,9 +157,8 @@ export function Navbar({ app = false }: { app?: boolean } = {}) {
                 )}
               </div>
             </div>
-          </motion.div>
+          </div>
         )}
-      </AnimatePresence>
     </>
   );
 }

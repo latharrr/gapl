@@ -3,7 +3,6 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { motion, AnimatePresence } from "framer-motion";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
 import { Wordmark } from "@/components/brand/Wordmark";
@@ -146,28 +145,14 @@ export function DashboardSidebar() {
       </header>
 
       {/* Mobile overlay */}
-      <AnimatePresence>
-        {mobileOpen && (
-          <>
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="fixed inset-0 bg-desk/60 z-40 md:hidden"
-              onClick={() => setMobileOpen(false)}
-            />
-            <motion.aside
-              initial={{ x: -256 }}
-              animate={{ x: 0 }}
-              exit={{ x: -256 }}
-              transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
-              className="on-desk fixed left-0 top-0 bottom-0 w-64 z-50 md:hidden border-r border-desk-line"
-            >
-              <SidebarContent onClose={() => setMobileOpen(false)} />
-            </motion.aside>
-          </>
-        )}
-      </AnimatePresence>
+      {mobileOpen && (
+        <>
+          <div className="enter-fade fixed inset-0 bg-desk/60 z-40 md:hidden" onClick={() => setMobileOpen(false)} />
+          <aside className="enter-left on-desk fixed left-0 top-0 bottom-0 w-64 z-50 md:hidden border-r border-desk-line">
+            <SidebarContent onClose={() => setMobileOpen(false)} />
+          </aside>
+        </>
+      )}
     </>
   );
 }

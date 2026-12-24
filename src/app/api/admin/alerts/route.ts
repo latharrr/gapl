@@ -10,11 +10,13 @@ export async function GET(req: NextRequest) {
     if (adminOrError instanceof NextResponse) return adminOrError;
 
     const db = getAdminDb();
-    const alerts = await computeAlerts(db);
-
-    const totalSent = (await db.collection("email_messages").get()).size;
-    const reportsCount = (await db.collection("reports").get()).size;
-    const paymentsCount = (await db.collection("payments").get()).size;
+    const count = async (name: string) => (await db.collection(name).count().get()).data().count;
+    const [alerts, totalSent, reportsCount, paymentsCount] = await Promise.all([
+      computeAlerts(db),
+      count("email_messages"),
+      count("reports"),
+      count("payments"),
+    ]);
 
     return NextResponse.json({
       alerts,

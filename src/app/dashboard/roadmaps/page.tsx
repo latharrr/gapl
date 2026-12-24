@@ -9,13 +9,14 @@ import { Sheet, PageHeader, EmptyState, Loading, FigureStrip, APP_PAGE } from "@
 import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
 import { getUserReports } from "@/lib/firebase";
+import { useRoadmapProgress } from "@/hooks/use-roadmap-progress";
 
 export default function RoadmapsPage() {
   const { user } = useAuth();
 
   // Reports load from the server only, never from another session's cache.
   const [result, setResult] = useState<AnalysisResult | null>(null);
-  const [completedTasks, setCompletedTasks] = useState<Set<string>>(new Set());
+  const { completedTasks, toggleTask } = useRoadmapProgress(result?.id ?? null);
   const [expandedWeek, setExpandedWeek] = useState<number | null>(1);
   const [loading, setLoading] = useState(() => !!user);
 
@@ -40,14 +41,6 @@ export default function RoadmapsPage() {
       cancelled = true;
     };
   }, [user]);
-
-  const toggleTask = (taskId: string) => {
-    setCompletedTasks((prev) => {
-      const next = new Set(prev);
-      if (next.has(taskId)) next.delete(taskId); else next.add(taskId);
-      return next;
-    });
-  };
 
   if (loading) return <Loading text="Loading roadmaps" />;
 

@@ -2,9 +2,11 @@ import { emailLayout, emailButton, escapeHtml } from "@/lib/email-layout";
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminDb, requireAdmin } from "@/lib/firebase-admin";
 import { sendEmail } from "@/lib/resend";
-import { getGroq } from "@/lib/groq";
+import { generateAICall } from "@/lib/ai-gateway";
+import { SITE_URL } from "@/lib/site";
 
 export const runtime = "nodejs";
+export const maxDuration = 60;
 
 export async function GET(req: NextRequest) {
   try {
@@ -56,23 +58,15 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: "Message is required for rewrite." }, { status: 400 });
       }
 
-      const completion = await getGroq().chat.completions.create({
-        model: "llama3-8b-8192",
-        messages: [
-          {
-            role: "system",
-            content:
-              "You are an expert email copywriter for a B2B SaaS platform called Gapl. Rewrite the provided email message to be professional, warm, concise, and engaging. Keep the same intent but improve tone, structure, and clarity. Return ONLY the rewritten message text, no subject, no headers, no extra commentary.",
-          },
-          {
-            role: "user",
-            content: `Rewrite this email message:\n\n${message}`,
-          },
-        ],
-        max_tokens: 800,
-      });
+      const { text } = await generateAICall(
+        "email_rewrite",
+        `You are an expert email copywriter for Gapl, a resume-readiness product for students and freshers. Rewrite the email message below to be professional, warm, concise and engaging. Keep the same intent but improve tone, structure and clarity. Return ONLY the rewritten message text, with no subject, headers or commentary.
 
-      const rewritten = completion.choices[0]?.message?.content?.trim() || message;
+Message:
+${message}`,
+        { isJson: false, timeoutMs: 50_000 }
+      );
+      const rewritten = text.trim() || message;
       return NextResponse.json({ rewritten });
     }
 
@@ -90,12 +84,10 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: "Target user has no email address." }, { status: 400 });
       }
 
-      const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://gapl.vercel.app";
-
       const bodyHtml = emailLayout(
         `<h1 style="margin:0 0 14px 0;font-size:22px;line-height:1.25;font-weight:800;letter-spacing:-0.02em;">${escapeHtml(subject)}</h1>
          <div style="white-space:pre-wrap;">${escapeHtml(message)}</div>
-         <div style="margin:28px 0 0 0;">${emailButton(`${appUrl}/dashboard`, "Open my dashboard")}</div>`
+         <div style="margin:28px 0 0 0;">${emailButton(`${SITE_URL}/dashboard`, "Open my dashboard")}</div>`
       );
 
       await sendEmail({

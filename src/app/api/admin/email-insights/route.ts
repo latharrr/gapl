@@ -3,6 +3,9 @@ import { getAdminDb, requireAdmin } from "@/lib/firebase-admin";
 import { generateAICall } from "@/lib/ai-gateway";
 
 export const runtime = "nodejs";
+export const maxDuration = 60;
+
+const SUMMARY_TTL_MS = 24 * 60 * 60 * 1000;
 
 export async function GET(req: NextRequest) {
   try {
@@ -12,10 +15,14 @@ export async function GET(req: NextRequest) {
     const db = getAdminDb();
 
     // 1. Load data
-    const campaignsSnap = await db.collection("email_campaigns").get();
-    const messagesSnap = await db.collection("email_messages").get();
-    const paymentsSnap = await db.collection("payments").get();
-    const reportsSnap = await db.collection("reports").get();
+    const summaryRef = db.collection("settings").doc("email_insights_summary");
+    const [campaignsSnap, messagesSnap, paymentsSnap, reportsSnap, summarySnap] = await Promise.all([
+      db.collection("email_campaigns").get(),
+      db.collection("email_messages").select("campaignId", "status", "userId", "email").get(),
+      db.collection("payments").select("status", "amount", "userId", "attributedCampaignId").get(),
+      db.collection("reports").select("userId", "attributedCampaignId").get(),
+      summaryRef.get(),
+    ]);
 
     const campaigns = campaignsSnap.docs.map((d) => d.data());
     const messages = messagesSnap.docs.map((d) => d.data());
@@ -175,10 +182,14 @@ Provide a beautiful, executive-level summary answering:
 Write your response in clean Markdown formatting without markdown code fences in the text itself. Be concise, bold, and professional.`;
 
     try {
-      // Try invoking Groq/FreeModel through our ai-gateway
-      const aiResponse = await generateAICall("email-insights", aiPrompt, {
-      });
-      aiSummary = aiResponse.text;
+      // One paid summary a day is enough; the figures above it are always live.
+      const cached = summarySnap.data();
+      if (cached?.text && Date.now() - Number(cached.generatedAt) < SUMMARY_TTL_MS) {
+        aiSummary = cached.text;
+      } else {
+        aiSummary = (await generateAICall("email-insights", aiPrompt, { isJson: false, timeoutMs: 50_000 })).text;
+        await summaryRef.set({ text: aiSummary, generatedAt: Date.now() });
+      }
     } catch (err) {
       console.warn("Failed to generate AI insights via LLM, falling back to programmatic template:", err);
       // Premium fallback template

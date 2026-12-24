@@ -129,7 +129,9 @@ export async function PATCH(
 
     // Check for milestone transitions
     const milestones = [25, 50, 75, 100];
-    const hitMilestone = milestones.find((m) => newPct >= m && oldPct < m && !sentMilestones.includes(m));
+    const crossed = milestones.filter((m) => newPct >= m && oldPct < m && !sentMilestones.includes(m));
+    // One save can cross several; congratulate on the furthest and count the rest as sent.
+    const hitMilestone = crossed.at(-1);
 
     if (hitMilestone && user.email) {
       const email = user.email;
@@ -141,7 +143,7 @@ export async function PATCH(
           console.error(`Failed to send milestone ${hitMilestone}% email:`, err);
         }
       });
-      updateData.sentMilestones = [...sentMilestones, hitMilestone];
+      updateData.sentMilestones = [...sentMilestones, ...crossed];
     }
 
     await roadmapDocRef.set(updateData, { merge: true });

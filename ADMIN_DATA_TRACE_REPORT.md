@@ -9,7 +9,7 @@ This report documents the end-to-end data flow, query mechanisms, security bound
 All metrics are aggregated from five primary Firestore collections:
 1. **`users`**: Contains user profiles, platform roles (`user`, `readonly`, `support`, `admin`, `super_admin`), registration dates (`createdAt`), and plan tiers (`free`, `basic`, `pro`, `premium`).
 2. **`reports`**: Contains candidate ATS optimization reports, processing status (`success`, `failed`, `error`), and recruiter simulation scores.
-3. **`payments`**: Contains Stripe transaction history, payment status (`captured`, `failed`), and refund flags (`refunded`).
+3. **`payments`**: Contains Razorpay transaction history, payment status (`captured`, `failed`), and refund flags (`refunded`).
 4. **`ai_calls`**: Observability logs tracking individual LLM invocation tokens (`tokensInput`, `tokensOutput`), cost in USD (`cost`), vendor/model (`provider`, `model`), and timestamps (`timestamp`).
 5. **`provider_health`**: Heartbeat log storing uptime history and response latencies for configured LLM endpoints.
 

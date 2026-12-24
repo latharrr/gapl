@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { db, collection, getDocs, doc, getDoc, query, where } from "@/lib/server-firestore";
 import { requireAdmin } from "@/lib/firebase-admin";
 import { creditBalance } from "@/lib/plans";
+import { serializeTimestamps, toIso } from "@/lib/timestamps";
 
 export const runtime = "nodejs";
 
@@ -38,7 +39,15 @@ export async function GET(req: NextRequest) {
 
     // 2. Fetch User registrations / audits
     const auditRef = collection(db, "audit_logs");
-    const auditSnap = await getDocs(query(auditRef, where("targetUserId", "==", targetUid)));
+    const reportsRef = collection(db, "reports");
+    const aiRef = collection(db, "ai_calls");
+    const paymentsRef = collection(db, "payments");
+    const [auditSnap, reportsSnap, aiSnap, paymentsSnap] = await Promise.all([
+      getDocs(query(auditRef, where("targetUserId", "==", targetUid))),
+      getDocs(query(reportsRef, where("userId", "==", targetUid))),
+      getDocs(query(aiRef, where("userId", "==", targetUid))),
+      getDocs(query(paymentsRef, where("userId", "==", targetUid))),
+    ]);
     auditSnap.docs.forEach((d) => {
       const data = d.data();
       timeline.push({
@@ -52,14 +61,12 @@ export async function GET(req: NextRequest) {
     });
 
     // 3. Fetch Reports
-    const reportsRef = collection(db, "reports");
-    const reportsSnap = await getDocs(query(reportsRef, where("userId", "==", targetUid)));
     reportsSnap.docs.forEach((d) => {
       const data = d.data();
       timeline.push({
         id: d.id,
         type: "report",
-        timestamp: data.createdAt,
+        timestamp: toIso(data.createdAt) ?? "",
         title: "Report Generated",
         description: `ATS score optimized for '${data.role}' role. (Verdict: ${data.recruiterVerdict?.verdict || "Maybe"})`,
         meta: `Report ID: ${d.id}`,
@@ -67,8 +74,6 @@ export async function GET(req: NextRequest) {
     });
 
     // 4. Fetch AI Calls
-    const aiRef = collection(db, "ai_calls");
-    const aiSnap = await getDocs(query(aiRef, where("userId", "==", targetUid)));
     aiSnap.docs.forEach((d) => {
       const data = d.data();
       timeline.push({
@@ -82,14 +87,12 @@ export async function GET(req: NextRequest) {
     });
 
     // 5. Fetch Payments
-    const paymentsRef = collection(db, "payments");
-    const paymentsSnap = await getDocs(query(paymentsRef, where("userId", "==", targetUid)));
     paymentsSnap.docs.forEach((d) => {
       const data = d.data();
       timeline.push({
         id: d.id,
         type: "payment",
-        timestamp: data.createdAt || new Date().toISOString(),
+        timestamp: toIso(data.createdAt) ?? data.timestamp ?? "",
         title: `Payment ${String(data.status || "unknown").toUpperCase()}`,
         description: data.pack
           ? `Pack: ${data.pack} · ${data.credits} credits · ₹${data.amount}`
@@ -103,7 +106,7 @@ export async function GET(req: NextRequest) {
       timeline.push({
         id: "creation",
         type: "system",
-        timestamp: userData.createdAt,
+        timestamp: toIso(userData.createdAt) ?? "",
         title: "Account Created",
         description: `Registered email profile on Gapl platform.`,
         meta: `Credits: ${creditBalance(userData)}`,
@@ -116,7 +119,7 @@ export async function GET(req: NextRequest) {
     );
 
     return NextResponse.json({
-      user: { uid: targetUid, ...userData },
+      user: serializeTimestamps({ uid: targetUid, ...userData }),
       timeline: sortedTimeline,
     });
   } catch (err) {

@@ -3,7 +3,6 @@
 import { useState, useCallback } from "react";
 import Link from "next/link";
 import { useDropzone } from "react-dropzone";
-import { motion, AnimatePresence } from "framer-motion";
 import { Navbar } from "@/components/layout/Navbar";
 import { OutOfCredits } from "@/components/brand/OutOfCredits";
 import { creditBalance } from "@/lib/plans";
@@ -15,7 +14,6 @@ import { Sheet, FigureStrip } from "@/components/ui/Sheet";
 import { ResumePreview, CV_PRINT_CSS, type CVData } from "@/components/cv/ResumePreview";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
-import { saveCV } from "@/lib/firebase";
 import { authFetch } from "@/lib/auth-fetch";
 import { useEmailReady } from "@/lib/use-email-ready";
 import {
@@ -102,7 +100,7 @@ export default function CVBuilderPage() {
 
   const finalRole = role === "Other" ? customRole : role;
   const step1Valid = finalRole.trim() && seniority && companyType;
-  const step2Valid = resumeFile !== null || resumeText.trim().length > 80;
+  const step2Valid = inputMode === "upload" ? resumeFile !== null : resumeText.trim().length > 80;
 
   // Dropzone
   const onDrop = useCallback((accepted: File[], rejected: { file: File }[]) => {
@@ -126,6 +124,7 @@ export default function CVBuilderPage() {
     setStep(3);
     setError("");
     setLoadingStage(0);
+    setSavedId(null);
 
     // Cycle loading stages
     let s = 0;
@@ -135,47 +134,17 @@ export default function CVBuilderPage() {
     }, 2800);
 
     try {
-      // Extract text if file uploaded
-      let text = resumeText;
-      if (resumeFile) {
-        const fd = new FormData();
-        fd.append("resume", resumeFile);
-        fd.append("role", finalRole);
-        fd.append("tier", companyType);
-        // Re-use analyze endpoint just to extract text (pass dummy prompt)
-        // Instead: read as plain text for txt files, otherwise send to cv-builder directly
-        if (resumeFile.type === "text/plain") {
-          text = await resumeFile.text();
-        } else {
-          // Send PDF files to the server for text extraction.
-          const res2 = await authFetch("/api/cv-builder", {
-            method: "POST",
-            body: (() => {
-              const f = new FormData();
-              f.append("resumeFile", resumeFile);
-              f.append("role", finalRole);
-              f.append("seniority", seniority);
-              f.append("companyType", companyType);
-              f.append("companyName", companyName);
-              if (jdText) f.append("jdText", jdText);
-              return f;
-            })(),
-          });
-          clearInterval(iv);
-          const d2 = await res2.json();
-          void refreshUserDoc();
-          if (!res2.ok) { if (d2.code === "LIMIT_REACHED") setShowPaywall(true); setError(d2.error || "Build failed."); setStep(2); return; }
-          setResult(d2.result);
-          setStep(4);
-          return;
-        }
+      const target = { role: finalRole, seniority, companyType, companyName, jdText };
+      let body: FormData | string;
+      if (inputMode === "upload" && resumeFile) {
+        body = new FormData();
+        body.append("resumeFile", resumeFile);
+        for (const [key, value] of Object.entries(target)) body.append(key, value);
+      } else {
+        body = JSON.stringify({ ...target, resumeText });
       }
 
-      const res = await authFetch("/api/cv-builder", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ resumeText: text, role: finalRole, seniority, companyType, companyName, jdText }),
-      });
+      const res = await authFetch("/api/cv-builder", { method: "POST", body });
       clearInterval(iv);
       const d = await res.json();
       void refreshUserDoc();
@@ -185,6 +154,7 @@ export default function CVBuilderPage() {
       // Save to Firestore
       if (user && d.result) {
         try {
+          const { saveCV } = await import("@/lib/firebase-db");
           const ref = await saveCV(user.uid, {
             role: finalRole,
             seniority,
@@ -321,10 +291,9 @@ export default function CVBuilderPage() {
                 <Sheet title="What changed">
                   <ul className="divide-y divide-border-DEFAULT">
                     {[
-                      "Action verbs on every bullet",
-                      "Quantified metrics added",
-                      "ATS-standard section headings",
-                      "Keyword density tuned",
+                      `${result.bulletsImproved} ${result.bulletsImproved === 1 ? "bullet" : "bullets"} rewritten`,
+                      `${result.keywordsInjected?.length ?? 0} role keywords worked in`,
+                      "Section headings an ATS recognises",
                     ].map((tip) => (
                       <li key={tip} className="flex items-center gap-2.5 px-4 sm:px-6 py-3 text-sm">
                         <Check size={15} strokeWidth={3} className="text-success shrink-0" /> {tip}
@@ -358,13 +327,6 @@ export default function CVBuilderPage() {
     );
   }
 
-  const stepMotion = {
-    initial: { opacity: 0, y: 8 },
-    animate: { opacity: 1, y: 0 },
-    exit: { opacity: 0, y: -8 },
-    transition: { duration: 0.25, ease: [0.16, 1, 0.3, 1] as const },
-  };
-
   // ── Step 1 & 2 wizard ─────────────────────────────────────────────────────
   return (
     <>
@@ -382,9 +344,8 @@ export default function CVBuilderPage() {
           />
         )}
         <div className="max-w-xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
-          <AnimatePresence mode="wait">
             {step === 1 && (
-              <motion.div key="step1" {...stepMotion}>
+              <div key="step1" className="enter">
                 <Link href="/dashboard" className="inline-flex items-center gap-1.5 text-sm font-medium text-ink-muted hover:text-ink mb-4">
                   <ArrowLeft size={14} /> Dashboard
                 </Link>
@@ -452,11 +413,11 @@ export default function CVBuilderPage() {
                     Continue <ChevronRight size={17} />
                   </Button>
                 </div>
-              </motion.div>
+              </div>
             )}
 
             {step === 2 && (
-              <motion.div key="step2" {...stepMotion}>
+              <div key="step2" className="enter">
                 <button onClick={() => setStep(1)} className="inline-flex items-center gap-1.5 text-sm font-medium text-ink-muted hover:text-ink mb-4">
                   <ArrowLeft size={14} /> Back
                 </button>
@@ -543,9 +504,8 @@ export default function CVBuilderPage() {
                   <PenLine size={17} /> Build my CV
                 </Button>
                 <p className="mt-3 text-center text-sm text-ink-muted">PDF or text in, a print-ready CV out.</p>
-              </motion.div>
+              </div>
             )}
-          </AnimatePresence>
         </div>
       </main>
     </>

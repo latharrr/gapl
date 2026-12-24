@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
+import { SITE_URL } from "@/lib/site";
 
 export default function robots(): MetadataRoute.Robots {
-  const base = process.env.NEXT_PUBLIC_APP_URL || "https://gapl.vercel.app";
   return {
     rules: {
       userAgent: "*",
@@ -9,6 +9,6 @@ export default function robots(): MetadataRoute.Robots {
       // Signed-in, per-user and internal areas stay out of search results.
       disallow: ["/admin", "/dashboard", "/report/", "/api/", "/auth/", "/analyze", "/tailor", "/cv-builder"],
     },
-    sitemap: `${base}/sitemap.xml`,
+    sitemap: `${SITE_URL}/sitemap.xml`,
   };
 }

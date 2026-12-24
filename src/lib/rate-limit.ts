@@ -16,10 +16,15 @@ interface Bucket {
   resetAt: number;
 }
 
+const MAX_MEMORY_BUCKETS = 5000;
 const memoryBuckets = new Map<string, Bucket>();
 
-function takeFromMemory(key: string, maxRequests: number, windowMs: number): boolean {
+/** Per-instance only: a cheap brake for endpoints where a Firestore write per request would cost more than the abuse. */
+export function takeFromMemory(key: string, maxRequests: number, windowMs: number): boolean {
   const now = Date.now();
+  if (memoryBuckets.size >= MAX_MEMORY_BUCKETS) {
+    for (const [name, bucket] of memoryBuckets) if (bucket.resetAt <= now) memoryBuckets.delete(name);
+  }
   const current = memoryBuckets.get(key);
   if (!current || current.resetAt <= now) {
     memoryBuckets.set(key, { count: 1, resetAt: now + windowMs });
@@ -28,6 +33,10 @@ function takeFromMemory(key: string, maxRequests: number, windowMs: number): boo
   if (current.count >= maxRequests) return false;
   current.count += 1;
   return true;
+}
+
+export function clientIp(req: Request): string {
+  return req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || req.headers.get("x-real-ip") || "unknown";
 }
 
 export async function takeRateLimit(key: string, maxRequests: number, windowMs: number): Promise<boolean> {

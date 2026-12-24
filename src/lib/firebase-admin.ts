@@ -113,7 +113,12 @@ export async function requireSuperAdmin(req: NextRequest): Promise<VerifiedAdmin
 }
 
 export async function deleteAuthUser(uid: string) {
-  await getAuth(getAdminApp()).deleteUser(uid);
+  try {
+    await getAuth(getAdminApp()).deleteUser(uid);
+  } catch (error) {
+    // Already gone is the outcome we wanted; a retry after a partial delete must be able to finish.
+    if ((error as { code?: string })?.code !== "auth/user-not-found") throw error;
+  }
 }
 
 /** A Firebase password-reset link, so the mail itself can go out through Resend from hey@gapl.143.lat. */

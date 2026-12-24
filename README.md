@@ -9,7 +9,7 @@ An application-readiness tool for job seekers, with an email and attribution bac
 | At a glance | |
 |---|---|
 | **Status** | Live beta with about 10 early users, mostly friends. Not a production launch ([details](PROJECT_STATUS.md)) |
-| **Stack** | Next.js (App Router), TypeScript, Firebase Auth + Firestore, Resend, Razorpay, Tailwind + Radix UI |
+| **Stack** | Next.js (App Router), TypeScript, Firebase Auth + Firestore, Resend, Razorpay, Tailwind |
 | **AI** | One gateway in `src/lib/ai-gateway.ts` with a primary model, a backup and optional last-resort fallbacks. The models named in the source are Anthropic Claude; which one a deployment runs depends on its keys and settings |
 | **Tests** | 50 unit tests (credits, payments, validation, webhooks, admin RBAC) plus an offline evaluation harness in `evals/` (44 labeled documents covering the resume upload gate, PDF extraction, output validation and prompt construction); CI runs lint, typecheck, tests and a production build |
 | **Scope** | Web app, AI gateway, email and attribution pipeline, admin tooling |
@@ -156,8 +156,8 @@ Processes real-time feedback from the Resend mail servers.
   "role": "candidate | super_admin | admin | support | readonly",
   "analysisUsageCount": 2,
   "analysisUsageMonth": "2026-06",
-  "summaryEmailCount": 1, // Max 5 rate limit
-  "cvEmailCount": 2,      // Max 5 rate limit
+  "summaryEmailCount": 1, // Max 3 per 8-hour window
+  "cvEmailCount": 2,      // Max 3 per 8-hour window
   "engagementScore": 75,
   "suspended": false,
   "createdAt": "2026-06-01T12:00:00.000Z"
@@ -236,7 +236,7 @@ Processes real-time feedback from the Resend mail servers.
 #### 1. Send Report Summary Email
 * **Endpoint**: `POST /api/reports/[id]/email`
 * **Authentication**: Firebase Authentication ID Token (Bearer)
-* **Rate Limit**: Max 5 summary emails per user account. Returns `429` status code on violation.
+* **Rate Limit**: Max 3 summary emails per user in any 8-hour window. Returns `429` status code on violation.
 * **Response**:
   ```json
   { "success": true }
@@ -259,7 +259,7 @@ Processes real-time feedback from the Resend mail servers.
     }
   }
   ```
-* **Rate Limit**: Max 5 CV emails per user account. Returns `429` status code on violation.
+* **Rate Limit**: Max 3 CV emails per user in any 8-hour window. Returns `429` status code on violation.
 * **Response**:
   ```json
   { "success": true }
@@ -324,7 +324,7 @@ Administrative controls at `/admin` are gated using Firestore custom claim user 
 ## Tech Stack & Dependencies
 
 * **Frontend**: Next.js App Router (Turbopack optimized)
-* **Styling**: Vanilla CSS, Tailwind CSS, & Radix UI (shadcn/ui layout standards)
+* **Styling**: Vanilla CSS and Tailwind CSS
 * **Database & Auth**: Google Firebase Auth and Cloud Firestore Admin SDK
 * **Email Engine**: Resend Node SDK
 * **AI Orchestrator**: Custom gateway (`src/lib/ai-gateway.ts`) with failover: a primary Claude model, a backup Claude model, then FreeModel or Groq if configured (model names are constants in the source). Token usage and cost are logged per call.

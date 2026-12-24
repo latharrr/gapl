@@ -7,22 +7,14 @@ import { getAdminDb, requireUser } from "@/lib/firebase-admin";
 import { buildAnalysisPrompt } from "@/lib/prompt";
 import { takeRateLimit } from "@/lib/rate-limit";
 import { type AnalysisResult } from "@/types/analysis";
-import { extractText, validateResumeContent } from "@/lib/resume-parser";
+import { readResumeFile, validateResumeContent } from "@/lib/resume-parser";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
 
-const MAX_FILE_SIZE = 5 * 1024 * 1024;
 const MAX_RESUME_TEXT_LENGTH = 50_000;
 const MAX_JD_LENGTH = 10_000;
-const ALLOWED_MIME_TYPES = new Set(["application/pdf", "text/plain"]);
-const ALLOWED_EXTENSIONS = new Set([".pdf", ".txt"]);
 const ALLOWED_TIERS = new Set(["Mass Recruiter", "Product Startup", "Top Product"]);
-
-function extension(fileName: string) {
-  const index = fileName.lastIndexOf(".");
-  return index >= 0 ? fileName.slice(index).toLowerCase() : "";
-}
 
 export async function POST(req: NextRequest) {
   const userOrError = await requireUser(req);
@@ -51,17 +43,9 @@ export async function POST(req: NextRequest) {
 
     let content = resumeText;
     if (resumeFile instanceof File && resumeFile.size > 0) {
-      if (resumeFile.size > MAX_FILE_SIZE) {
-        return NextResponse.json({ error: "File is too large. Upload a resume under 5 MB." }, { status: 400 });
-      }
-      if (!ALLOWED_MIME_TYPES.has(resumeFile.type) && !ALLOWED_EXTENSIONS.has(extension(resumeFile.name))) {
-        return NextResponse.json({ error: "Upload a PDF or TXT resume. For DOCX files, paste the resume text." }, { status: 400 });
-      }
-      try {
-        content = await extractText(resumeFile);
-      } catch {
-        return NextResponse.json({ error: "Could not read the file. If it is scanned, paste your resume text instead." }, { status: 400 });
-      }
+      const file = await readResumeFile(resumeFile);
+      if (file.error !== undefined) return NextResponse.json({ error: file.error }, { status: 400 });
+      content = file.text;
     }
 
     if (content.length > MAX_RESUME_TEXT_LENGTH) {
@@ -75,6 +59,7 @@ export async function POST(req: NextRequest) {
 
     const { parsed, traceId } = await generateAICall("ats-evaluation", buildAnalysisPrompt(content, role, tier, jdText || undefined), {
       userId: user.uid,
+      validate: validateAnalysisPayload,
     });
     const safePayload = validateAnalysisPayload(parsed);
     const createdAt = new Date().toISOString();

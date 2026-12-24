@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminDb, requireUser } from "@/lib/firebase-admin";
 import { sendEmail } from "@/lib/resend";
+import { EMAIL_WINDOW_MAX, formatResetTime, nextEmailWindow, readEmailWindow } from "@/lib/email-window";
 import { emailLayout, emailButton, escapeHtml, EMAIL } from "@/lib/email-layout";
+import { SITE_URL } from "@/lib/site";
 
 export const runtime = "nodejs";
 
@@ -26,6 +28,19 @@ export async function POST(
       return NextResponse.json({ error: "Invalid report id." }, { status: 400 });
     }
 
+    // The signed-in user's document was loaded by requireUser, counters included.
+    const sendWindow = readEmailWindow(user, "summary");
+    if (sendWindow.blocked && sendWindow.resetAt) {
+      return NextResponse.json(
+        {
+          error: `You've sent this report summary ${EMAIL_WINDOW_MAX} times. Try again after ${formatResetTime(sendWindow.resetAt)}.`,
+          remaining: 0,
+          resetAt: sendWindow.resetAt.toISOString(),
+        },
+        { status: 429 }
+      );
+    }
+
     const db = getAdminDb();
     const snapshot = await db.collection("reports").doc(id).get();
     if (!snapshot.exists) {
@@ -37,7 +52,6 @@ export async function POST(
       return NextResponse.json({ error: "Access denied." }, { status: 403 });
     }
 
-    const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://gapl.vercel.app";
     const careerGaps = report.careerGaps || [];
 
     const verdict: string = report.recruiterVerdict?.verdict ?? "";
@@ -64,36 +78,9 @@ export async function POST(
        ${report.recruiterVerdict?.reason ? `<p style="margin:0 0 18px 0;"><strong>Why:</strong> ${escapeHtml(report.recruiterVerdict.reason)}</p>` : ""}
        ${gapRows ? `<p style="margin:0 0 6px 0;font-size:11px;font-weight:700;letter-spacing:0.07em;text-transform:uppercase;color:${EMAIL.muted};">Gaps and what to build</p>
        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border:1px solid ${EMAIL.rule};border-radius:8px;background-color:#ffffff;font-size:13px;text-align:left;">${gapRows}</table>` : ""}
-       <div style="margin:28px 0 0 0;">${emailButton(`${appUrl}/report/${encodeURIComponent(id)}`, "Open my full report")}</div>`,
+       <div style="margin:28px 0 0 0;">${emailButton(`${SITE_URL}/report/${encodeURIComponent(id)}`, "Open my full report")}</div>`,
       { preheader: `${verdict || "Report"} · Readiness ${report.readiness}` }
     );
-
-    // ── Rolling 8-hour window rate limit (3 sends per window) ──────────────────
-    const WINDOW_MS = 8 * 60 * 60 * 1000; // 8 hours
-    const MAX_SENDS = 3;
-
-    const userRef = db.collection("users").doc(user.uid);
-    const userSnap = await userRef.get();
-    const userData = userSnap.exists ? userSnap.data() : {};
-
-    const now = Date.now();
-    const windowStart: number = userData?.summaryEmailWindowStart ?? 0;
-    const windowCount: number = userData?.summaryEmailWindowCount ?? 0;
-
-    const windowActive = now - windowStart < WINDOW_MS;
-    const currentCount = windowActive ? windowCount : 0;
-
-    if (currentCount >= MAX_SENDS) {
-      const resetAt = new Date(windowStart + WINDOW_MS);
-      return NextResponse.json(
-        {
-          error: `You've sent this report summary ${MAX_SENDS} times. Try again after ${resetAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.`,
-          remaining: 0,
-          resetAt: resetAt.toISOString(),
-        },
-        { status: 429 }
-      );
-    }
 
     await sendEmail({
       to: user.email,
@@ -101,20 +88,10 @@ export async function POST(
       html: bodyHtml,
     });
 
-    const { FieldValue } = await import("firebase-admin/firestore");
-    if (windowActive) {
-      await userRef.set({ summaryEmailWindowCount: FieldValue.increment(1) }, { merge: true });
-    } else {
-      await userRef.set(
-        { summaryEmailWindowStart: now, summaryEmailWindowCount: 1 },
-        { merge: true }
-      );
-    }
+    await db.collection("users").doc(user.uid).set(nextEmailWindow(sendWindow, "summary"), { merge: true });
 
-    const newCount = currentCount + 1;
-    const remaining = MAX_SENDS - newCount;
-
-    return NextResponse.json({ success: true, remaining, total: MAX_SENDS, sent: newCount });
+    const sent = sendWindow.sent + 1;
+    return NextResponse.json({ success: true, remaining: EMAIL_WINDOW_MAX - sent, total: EMAIL_WINDOW_MAX, sent });
   } catch (err: unknown) {
     console.error("Failed to email report:", err);
     return NextResponse.json({ error: "Failed to send email." }, { status: 500 });

@@ -4,6 +4,7 @@ import { isAuthorizedCron } from "@/lib/cron-auth";
 import { getAdminDb } from "@/lib/firebase-admin";
 import { computeAlerts } from "@/lib/alerts-calculator";
 import { sendEmail } from "@/lib/resend";
+import { SITE_URL } from "@/lib/site";
 
 export const runtime = "nodejs";
 
@@ -37,8 +38,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ sent: false, error: "ADMIN_ALERT_EMAIL is not configured." });
     }
 
-    const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://gapl.vercel.app";
-    const alertsDashboardUrl = `${appUrl}/admin/alerts`;
+    const alertsDashboardUrl = `${SITE_URL}/admin/alerts`;
 
     // Construct HTML table rows for active alerts
     const alertsHtmlList = activeAlerts
