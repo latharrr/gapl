@@ -69,6 +69,9 @@ export async function POST(req: NextRequest) {
       for (const task of tasks) {
         if (modelRouting[task]) {
           const model = modelRouting[task].model;
+          if (typeof model !== "string" || !model || model.length > 100) {
+            return NextResponse.json({ error: `Choose a valid model for ${task}.` }, { status: 400 });
+          }
           payload[task] = {
             model,
             provider: providerForModel(model),

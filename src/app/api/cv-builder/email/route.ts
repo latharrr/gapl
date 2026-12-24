@@ -1,41 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
 import { emailLayout, escapeHtml, EMAIL } from "@/lib/email-layout";
+import { getAdminDb, requireUser } from "@/lib/firebase-admin";
+import { cleanCvDocument } from "@/lib/cv-validation";
+import { sendEmail } from "@/lib/resend";
+import { EMAIL_WINDOW_MAX, formatResetTime, nextEmailWindow, readEmailWindow } from "@/lib/email-window";
+
+export const runtime = "nodejs";
 
 const e = escapeHtml;
 // Only http(s) links may appear in the emailed CV.
 function safeUrl(url: unknown): string {
   const value = String(url ?? "");
   return /^https?:\/\//i.test(value) ? escapeHtml(value) : "#";
-}
-import { requireUser } from "@/lib/firebase-admin";
-import { sendEmail } from "@/lib/resend";
-
-export const runtime = "nodejs";
-
-// Shape of the AI-generated CV JSON (see the schema in cv-builder/route.ts).
-interface CvExperienceItem {
-  role: string;
-  duration: string;
-  company: string;
-  location: string;
-  bullets: string[];
-}
-
-interface CvSkillItem {
-  category: string;
-  items: string;
-}
-
-interface CvProjectItem {
-  name: string;
-  description: string;
-}
-
-interface CvEducationItem {
-  degree: string;
-  year: string;
-  institution: string;
-  coursework?: string;
 }
 
 export async function POST(req: NextRequest) {
@@ -44,10 +20,25 @@ export async function POST(req: NextRequest) {
     if (userOrError instanceof NextResponse) return userOrError;
     const user = userOrError;
 
-    const body = await req.json();
-    const { cv } = body;
+    // The signed-in user's document was loaded by requireUser, counters included.
+    const sendWindow = readEmailWindow(user, "cv");
+    if (sendWindow.blocked && sendWindow.resetAt) {
+      return NextResponse.json(
+        {
+          error: `You've emailed your CV ${EMAIL_WINDOW_MAX} times. Try again after ${formatResetTime(sendWindow.resetAt)}.`,
+          remaining: 0,
+          resetAt: sendWindow.resetAt.toISOString(),
+        },
+        { status: 429 }
+      );
+    }
 
-    if (!cv || !cv.name) {
+    const body = await req.json();
+    // The browser sends the CV back, so check it like any other input before it goes into an email.
+    let cv;
+    try {
+      cv = cleanCvDocument(body?.cv);
+    } catch {
       return NextResponse.json({ error: "CV data payload is required." }, { status: 400 });
     }
 
@@ -75,7 +66,7 @@ export async function POST(req: NextRequest) {
         ${cv.experience && cv.experience.length > 0 ? `
           <div style="margin-bottom: 16px;">
             <h3 style="font-size: 11pt; font-weight: bold; border-bottom: 1px solid #111111; text-transform: uppercase; margin: 0 0 6px 0; padding-bottom: 2px; letter-spacing: 0.05em;">Experience</h3>
-            ${cv.experience.map((exp: CvExperienceItem) => `
+            ${cv.experience.map((exp) => `
               <div style="margin-bottom: 10px; font-size: 10pt;">
                 <div style="display: flex; justify-content: space-between; font-weight: bold;">
                   <span>${e(exp.role)}</span>
@@ -86,7 +77,7 @@ export async function POST(req: NextRequest) {
                   <span style="color: #555555; font-style: italic;">${e(exp.location)}</span>
                 </div>
                 <ul style="margin: 4px 0 0 18px; padding: 0;">
-                  ${exp.bullets.map((bullet: string) => `
+                  ${exp.bullets.map((bullet) => `
                     <li style="margin-bottom: 3px; text-align: justify;">${e(bullet)}</li>
                   `).join("")}
                 </ul>
@@ -101,7 +92,7 @@ export async function POST(req: NextRequest) {
             <h3 style="font-size: 11pt; font-weight: bold; border-bottom: 1px solid #111111; text-transform: uppercase; margin: 0 0 6px 0; padding-bottom: 2px; letter-spacing: 0.05em;">Skills</h3>
             <table style="width: 100%; font-size: 10pt; border-collapse: collapse;">
               <tbody>
-                ${cv.skills.map((skill: CvSkillItem) => `
+                ${cv.skills.map((skill) => `
                   <tr>
                     <td style="font-weight: bold; padding-bottom: 4px; vertical-align: top; width: 140px;">${e(skill.category)}</td>
                     <td style="padding-bottom: 4px; color: #222222;">${e(skill.items)}</td>
@@ -117,7 +108,7 @@ export async function POST(req: NextRequest) {
           <div style="margin-bottom: 16px;">
             <h3 style="font-size: 11pt; font-weight: bold; border-bottom: 1px solid #111111; text-transform: uppercase; margin: 0 0 6px 0; padding-bottom: 2px; letter-spacing: 0.05em;">Projects</h3>
             <ul style="margin: 0; padding: 0; list-style: none;">
-              ${cv.projects.map((proj: CvProjectItem) => `
+              ${cv.projects.map((proj) => `
                 <li style="margin-bottom: 6px; font-size: 10pt; text-align: justify;">
                   <strong style="font-weight: bold;">${e(proj.name)}</strong> &ndash; 
                   <span style="color: #222222;">${e(proj.description)}</span>
@@ -131,7 +122,7 @@ export async function POST(req: NextRequest) {
         ${cv.education && cv.education.length > 0 ? `
           <div style="margin-bottom: 16px;">
             <h3 style="font-size: 11pt; font-weight: bold; border-bottom: 1px solid #111111; text-transform: uppercase; margin: 0 0 6px 0; padding-bottom: 2px; letter-spacing: 0.05em;">Education</h3>
-            ${cv.education.map((ed: CvEducationItem) => `
+            ${cv.education.map((ed) => `
               <div style="margin-bottom: 8px; font-size: 10pt;">
                 <div style="display: flex; justify-content: space-between; font-weight: bold;">
                   <span>${e(ed.degree)}</span>
@@ -153,7 +144,7 @@ export async function POST(req: NextRequest) {
           <div style="margin-bottom: 16px;">
             <h3 style="font-size: 11pt; font-weight: bold; border-bottom: 1px solid #111111; text-transform: uppercase; margin: 0 0 6px 0; padding-bottom: 2px; letter-spacing: 0.05em;">Activities</h3>
             <ul style="margin: 4px 0 0 18px; padding: 0; font-size: 10pt; color: #222222;">
-              ${cv.activities.map((act: string) => `
+              ${cv.activities.map((act) => `
                 <li style="margin-bottom: 2px;">${e(act)}</li>
               `).join("")}
             </ul>
@@ -167,55 +158,17 @@ export async function POST(req: NextRequest) {
       { preheader: "Your Gapl CV, ready to print." }
     );
 
-    // ── Rolling 8-hour window rate limit (3 sends per window) ──────────────────
-    const WINDOW_MS = 8 * 60 * 60 * 1000;
-    const MAX_SENDS = 3;
-
-    const { getAdminDb } = await import("@/lib/firebase-admin");
-    const db = getAdminDb();
-    const userRef = db.collection("users").doc(user.uid);
-    const userSnap = await userRef.get();
-    const userData = userSnap.exists ? userSnap.data() : {};
-
-    const now = Date.now();
-    const windowStart: number = userData?.cvEmailWindowStart ?? 0;
-    const windowCount: number = userData?.cvEmailWindowCount ?? 0;
-
-    const windowActive = now - windowStart < WINDOW_MS;
-    const currentCount = windowActive ? windowCount : 0;
-
-    if (currentCount >= MAX_SENDS) {
-      const resetAt = new Date(windowStart + WINDOW_MS);
-      return NextResponse.json(
-        {
-          error: `You've emailed your CV ${MAX_SENDS} times. Try again after ${resetAt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}.`,
-          remaining: 0,
-          resetAt: resetAt.toISOString(),
-        },
-        { status: 429 }
-      );
-    }
-
     await sendEmail({
       to: user.email,
       subject: `Gapl Generated CV: ${cv.name}`,
       html: bodyHtml,
     });
 
-    const { FieldValue } = await import("firebase-admin/firestore");
-    if (windowActive) {
-      await userRef.set({ cvEmailWindowCount: FieldValue.increment(1) }, { merge: true });
-    } else {
-      await userRef.set(
-        { cvEmailWindowStart: now, cvEmailWindowCount: 1 },
-        { merge: true }
-      );
-    }
+    const userRef = getAdminDb().collection("users").doc(user.uid);
+    await userRef.set(nextEmailWindow(sendWindow, "cv"), { merge: true });
 
-    const newCount = currentCount + 1;
-    const remaining = MAX_SENDS - newCount;
-
-    return NextResponse.json({ success: true, remaining, total: MAX_SENDS, sent: newCount });
+    const sent = sendWindow.sent + 1;
+    return NextResponse.json({ success: true, remaining: EMAIL_WINDOW_MAX - sent, total: EMAIL_WINDOW_MAX, sent });
   } catch (err: unknown) {
     console.error("Failed to email CV:", err);
     return NextResponse.json({ error: "Failed to send email." }, { status: 500 });

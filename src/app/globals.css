@@ -514,3 +514,13 @@
 @media (max-width: 640px) {
   .loop-art text { font-size: 22px; }
 }
+
+/* Entrances for steps, menus and cards. */
+@media (prefers-reduced-motion: no-preference) {
+  .enter { animation: enter-up 250ms var(--ease-out-expo) both; }
+  .enter-fade { animation: enter-fade 180ms ease-out both; }
+  .enter-left { animation: enter-left 300ms var(--ease-out-expo) both; }
+}
+@keyframes enter-up { from { opacity: 0; transform: translateY(8px); } }
+@keyframes enter-fade { from { opacity: 0; } }
+@keyframes enter-left { from { transform: translateX(-100%); } }

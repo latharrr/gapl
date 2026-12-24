@@ -5,11 +5,14 @@ import { type AnalysisResult } from "@/types/analysis";
 import { Button } from "@/components/ui/Button";
 import { useAuth } from "@/context/AuthContext";
 import { getUserReports } from "@/lib/firebase";
-import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
 import { Plus, ArrowRight } from "lucide-react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { Sheet, ReportFace, Breakdown, GapsTable } from "@/components/report/ReportParts";
 import { EmptyState as EmptyNote, Loading, PageHeader, APP_PAGE } from "@/components/ui/Sheet";
+
+// The chart library only loads for people with more than one report to plot.
+const ReadinessChart = dynamic(() => import("@/components/dashboard/ReadinessChart"), { ssr: false });
 
 export default function DashboardPage() {
   const { user } = useAuth();
@@ -161,19 +164,7 @@ function DashboardWithData({
         <Sheet title="Readiness over time">
           <div className="px-4 sm:px-6 py-5 h-[15.5rem]">
             {progressData.length > 1 ? (
-              <ResponsiveContainer width="100%" height="100%">
-                <LineChart data={progressData} margin={{ top: 8, right: 8, bottom: 0, left: -24 }}>
-                  <CartesianGrid stroke="#e8e8e3" vertical={false} />
-                  <XAxis dataKey="date" tick={{ fontSize: 11, fill: "#5e616a" }} tickLine={false} axisLine={{ stroke: "#c3c3bb" }} />
-                  <YAxis domain={[0, 100]} tick={{ fontSize: 11, fill: "#5e616a" }} tickLine={false} axisLine={false} />
-                  <Tooltip
-                    contentStyle={{ background: "#ffffff", borderRadius: 8, border: "1px solid #e1e1db", color: "#16171b", fontSize: 12, boxShadow: "0 8px 20px -6px rgb(22 23 27 / 0.14)" }}
-                    labelStyle={{ color: "#5e616a", fontSize: 11 }}
-                    itemStyle={{ color: "#16171b" }}
-                  />
-                  <Line type="linear" dataKey="readiness" name="Readiness" stroke="#16171b" strokeWidth={2} dot={{ r: 4, fill: "#ffe14d", stroke: "#16171b", strokeWidth: 1.5 }} activeDot={{ r: 6 }} />
-                </LineChart>
-              </ResponsiveContainer>
+              <ReadinessChart data={progressData} />
             ) : (
               <div className="h-full flex flex-col justify-center">
                 <p className="figure text-6xl font-semibold leading-none">{r.readiness}</p>

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { db, collection, getDocs, doc, getDoc, deleteDoc, query, orderBy, limit } from "@/lib/server-firestore";
 import { logAuditAction } from "@/lib/audit-logger";
 import { requireAdmin, requireSuperAdmin } from "@/lib/firebase-admin";
+import { serializeTimestamps } from "@/lib/timestamps";
 
 export const runtime = "nodejs";
 
@@ -13,7 +14,7 @@ export async function GET(req: NextRequest) {
     const reportsRef = collection(db, "reports");
     const q = query(reportsRef, orderBy("createdAt", "desc"), limit(200));
     const snap = await getDocs(q);
-    const reports = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    const reports = snap.docs.map((d) => serializeTimestamps({ id: d.id, ...d.data() }));
 
     return NextResponse.json({ reports });
   } catch (err) {

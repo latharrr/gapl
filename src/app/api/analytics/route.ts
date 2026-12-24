@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse, after } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { getAdminDb } from "@/lib/firebase-admin";
+import { clientIp, takeFromMemory } from "@/lib/rate-limit";
 import type { DecodedIdToken } from "firebase-admin/auth";
 
 export const runtime = "nodejs";
@@ -25,6 +26,10 @@ const ALLOWED_EVENTS = new Set([
 ]);
 
 export async function POST(req: NextRequest) {
+  if (!takeFromMemory(`analytics:${clientIp(req)}`, 120, 60 * 1000)) {
+    return NextResponse.json({ error: "Too many events." }, { status: 429 });
+  }
+
   try {
     const body = await req.json();
     const { event, sessionId } = body;

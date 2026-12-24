@@ -3,6 +3,13 @@ import { getAdminDb, requireAdmin } from "@/lib/firebase-admin";
 
 export const runtime = "nodejs";
 
+/** Counts documents per email that led to them. */
+function countBy(docs: FirebaseFirestore.DocumentData[]) {
+  const counts = new Map<string, number>();
+  for (const { attributedEmailId: id } of docs) if (id) counts.set(id, (counts.get(id) ?? 0) + 1);
+  return counts;
+}
+
 export async function GET(req: NextRequest) {
   try {
     const adminOrError = await requireAdmin(req);
@@ -11,10 +18,12 @@ export async function GET(req: NextRequest) {
     const db = getAdminDb();
 
     // 1. Fetch campaigns, messages, and payments
-    const campaignsSnap = await db.collection("email_campaigns").get();
-    const messagesSnap = await db.collection("email_messages").get();
-    const paymentsSnap = await db.collection("payments").get();
-    const reportsSnap = await db.collection("reports").get();
+    const [campaignsSnap, messagesSnap, paymentsSnap, reportsSnap] = await Promise.all([
+      db.collection("email_campaigns").get(),
+      db.collection("email_messages").orderBy("sentAt", "desc").get(),
+      db.collection("payments").select("status", "amount", "attributedCampaignId", "attributedEmailId").get(),
+      db.collection("reports").select("attributedCampaignId", "attributedEmailId").get(),
+    ]);
 
     const campaigns = campaignsSnap.docs.map((d) => d.data());
     const messages = messagesSnap.docs.map((d) => d.data());
@@ -69,8 +78,9 @@ export async function GET(req: NextRequest) {
     });
 
     // 4. Build Campaign breakdown list
+    const messagesByCampaign = Map.groupBy(messages, (m) => m.campaignId as string);
     const campaignsStats = campaigns.map((c) => {
-      const campMessages = messages.filter((m) => m.campaignId === c.id);
+      const campMessages = messagesByCampaign.get(c.id) ?? [];
       const campSent = campMessages.length;
       const campDelivered = campMessages.filter((m) =>
         ["delivered", "opened", "clicked"].includes(m.status)
@@ -112,16 +122,18 @@ export async function GET(req: NextRequest) {
     // 6. User Engagement Score calculator
     // Open = 5, Click = 10, Report = 20, Roadmap Start = 25, Complete Task = 30, Payment = 50
     // We construct recent list of email messages for dashboard audit
-    const formattedMessages = messages.slice(0, 100).map((m) => {
+    const reportsByEmail = countBy(reports);
+    const paymentsByEmail = countBy(payments.filter((p) => p.status === "captured"));
+    // The newest 100, plus every delivery problem so the email health page never misses one.
+    const problems = new Set(["bounced", "complained", "failed"]);
+    const formattedMessages = messages.filter((m, i) => i < 100 || problems.has(m.status)).map((m) => {
       let score = 0;
       if (["opened", "clicked"].includes(m.status)) score += 5;
       if (m.status === "clicked") score += 10;
       // Fetch related actions for this user to calculate additional score
-      const userReports = reports.filter((r) => r.userId === m.userId && r.attributedEmailId === m.id);
-      const userPayments = payments.filter((p) => p.userId === m.userId && p.attributedEmailId === m.id && p.status === "captured");
-      
-      score += userReports.length * 20;
-      score += userPayments.length * 50;
+      const paymentCount = paymentsByEmail.get(m.id) ?? 0;
+      score += (reportsByEmail.get(m.id) ?? 0) * 20;
+      score += paymentCount * 50;
 
       let scoreLabel = "Cold";
       if (score >= 100) scoreLabel = "Power User";
@@ -132,7 +144,7 @@ export async function GET(req: NextRequest) {
         ...m,
         score,
         scoreLabel,
-        hasConverted: userPayments.length > 0,
+        hasConverted: paymentCount > 0,
       };
     });
 

@@ -1,9 +1,7 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useState, ReactNode } from "react";
-import { type User } from "firebase/auth";
-import { onAuthChange, createUserDocument, getClientDb } from "@/lib/firebase";
-import { doc, onSnapshot } from "firebase/firestore";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, ReactNode } from "react";
+import type { User } from "firebase/auth";
 import { clearLastReport } from "@/lib/report-cache";
 
 interface AuthUser extends User {
@@ -45,54 +43,64 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     }
 
-    let unsubscribeDoc: (() => void) | null = null;
+    let active = true;
+    let stopAuth: (() => void) | null = null;
+    let stopProfile: (() => void) | null = null;
     let lastUid: string | null = null;
+    // Counts auth changes, so work started for one account stops when another signs in.
+    let session = 0;
 
-    const unsubscribeAuth = onAuthChange(async (firebaseUser) => {
-      // Sign-out or a switch to another account drops the cached report.
-      if (!firebaseUser || (lastUid && lastUid !== firebaseUser.uid)) clearLastReport();
-      lastUid = firebaseUser?.uid ?? null;
-      if (firebaseUser) {
-        setUser(firebaseUser as AuthUser);
-        // Render the app shell now; the profile below fills in when the server answers.
-        setLoading(false);
-        try {
-          // The server returns the profile too, so plan and usage show even if the live listener is denied.
-          const profile = await createUserDocument(firebaseUser);
-          if (profile) setUserDoc((current) => ({ ...current, ...profile }));
-        } catch (e) {
-          console.warn("Could not create user document:", e);
-        }
+    const handleAuth = async (firebaseUser: User | null) => {
+      const mine = ++session;
+      const current = () => active && mine === session;
+      stopProfile?.();
+      stopProfile = null;
 
-        // Set up real-time listener for the user document
-        const userRef = doc(getClientDb(), "users", firebaseUser.uid);
-        unsubscribeDoc = onSnapshot(
-          userRef,
-          (snapshot) => {
-            if (snapshot.exists()) {
-              setUserDoc({ id: snapshot.id, ...snapshot.data() });
-            } else {
-              setUserDoc(null);
-            }
-          },
-          (err) => {
-            console.error("Firestore onSnapshot error on user doc:", err);
-          }
-        );
-      } else {
-        setUser(null);
+      // Sign-out or a switch to another account drops the cached report and the old profile.
+      if (!firebaseUser || (lastUid && lastUid !== firebaseUser.uid)) {
+        clearLastReport();
         setUserDoc(null);
-        if (unsubscribeDoc) {
-          unsubscribeDoc();
-          unsubscribeDoc = null;
-        }
       }
+      lastUid = firebaseUser?.uid ?? null;
+      setUser(firebaseUser as AuthUser | null);
+      // Render the app shell now; the profile below fills in when the server answers.
       setLoading(false);
-    });
+      if (!firebaseUser) return;
+
+      // Firestore is a large download, so only signed-in people fetch it, and alongside the profile.
+      const firestore = import("@/lib/firebase-db");
+      firestore.catch(() => {}); // reported by the await below
+      try {
+        // The server returns the profile too, so plan and usage show even if the live listener is denied.
+        const { createUserDocument } = await import("@/lib/firebase");
+        const profile = await createUserDocument(firebaseUser);
+        if (profile && current()) setUserDoc((previous) => ({ ...previous, ...profile }));
+      } catch (e) {
+        console.warn("Could not create user document:", e);
+      }
+
+      try {
+        const { watchUserDocument } = await firestore;
+        if (current()) stopProfile = watchUserDocument(firebaseUser.uid, setUserDoc);
+      } catch (e) {
+        console.warn("Could not follow the user document:", e);
+      }
+    };
+
+    import("@/lib/firebase")
+      .then(({ onAuthChange }) => {
+        if (active) stopAuth = onAuthChange((firebaseUser) => void handleAuth(firebaseUser));
+      })
+      .catch((e) => {
+        // Without sign-in the public pages still work, as for any signed-out visitor.
+        console.error("Could not start authentication:", e);
+        if (active) setLoading(false);
+      });
 
     return () => {
-      unsubscribeAuth();
-      if (unsubscribeDoc) unsubscribeDoc();
+      active = false;
+      stopAuth?.();
+      stopProfile?.();
     };
   }, []);
 
@@ -101,6 +109,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const refreshUserDoc = useCallback(async () => {
     if (!user) return;
     try {
+      const { createUserDocument } = await import("@/lib/firebase");
       const profile = await createUserDocument(user);
       if (profile) setUserDoc((current) => ({ ...current, ...profile }));
     } catch (e) {
@@ -108,11 +117,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [user]);
 
-  return (
-    <AuthContext.Provider value={{ user, userDoc, loading, isDemo, setIsDemo, refreshUserDoc }}>
-      {children}
-    </AuthContext.Provider>
+  const value = useMemo(
+    () => ({ user, userDoc, loading, isDemo, setIsDemo, refreshUserDoc }),
+    [user, userDoc, loading, isDemo, refreshUserDoc]
   );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
 export const useAuth = () => useContext(AuthContext);

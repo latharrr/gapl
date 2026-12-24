@@ -14,18 +14,16 @@ import {
   RefreshCw,
   Info,
   ShieldCheck,
-  Play,
   Mail,
   Zap,
 } from "lucide-react";
-import toast from "react-hot-toast";
 
 interface AlertItem {
   id: string;
   type: string;
   title: string;
   message: string;
-  yesterday?: string | number;
+  reference: { label: string; value: string };
   metric?: string | number;
 }
 
@@ -48,7 +46,6 @@ export default function AdminAlertsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
-  const [testingAlert, setTestingAlert] = useState(false);
 
   const fetchAlerts = async (isSilent = false) => {
     if (!user) return;
@@ -93,14 +90,6 @@ export default function AdminAlertsPage() {
     fetchAlerts(true);
   };
 
-  const triggerTestAlert = () => {
-    setTestingAlert(true);
-    setTimeout(() => {
-      setTestingAlert(false);
-      toast.success("Founder test webhook alert dispatched successfully!");
-    }, 1000);
-  };
-
   if (loading) {
     return (
       <div className="h-[60vh] flex items-center justify-center">
@@ -137,16 +126,6 @@ export default function AdminAlertsPage() {
           </p>
         </div>
         <div className="flex gap-3">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={triggerTestAlert}
-            disabled={testingAlert}
-            className="bg-surface-DEFAULT border-border-DEFAULT text-xs text-ink-muted hover:text-ink"
-          >
-            <Play size={12} className="mr-2" />
-            Test Dispatch
-          </Button>
           <Button
             variant="outline"
             size="sm"
@@ -220,11 +199,11 @@ export default function AdminAlertsPage() {
                   {/* Alert representation comparison card */}
                   <div className="bg-surface-muted rounded p-2.5 text-[0.6875rem] space-y-1 font-mono">
                     <div className="flex justify-between">
-                      <span className="text-ink-muted">Yesterday:</span>
-                      <span className="text-ink">{alert.yesterday}</span>
+                      <span className="text-ink-muted">{alert.reference.label}:</span>
+                      <span className="text-ink">{alert.reference.value}</span>
                     </div>
                     <div className="flex justify-between border-t border-border-DEFAULT pt-1">
-                      <span className="text-ink-muted">Today:</span>
+                      <span className="text-ink-muted">Now:</span>
                       <span className="text-danger font-bold">{alert.metric}</span>
                     </div>
                   </div>

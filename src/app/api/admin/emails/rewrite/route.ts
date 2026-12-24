@@ -3,6 +3,7 @@ import { requireAdmin } from "@/lib/firebase-admin";
 import { generateAICall } from "@/lib/ai-gateway";
 
 export const runtime = "nodejs";
+export const maxDuration = 60;
 
 export async function POST(req: NextRequest) {
   try {
@@ -29,6 +30,7 @@ ${message}`;
 
     const aiRes = await generateAICall("email_rewrite", prompt, {
       isJson: false,
+      timeoutMs: 50_000,
     });
 
     return NextResponse.json({ rewritten: aiRes.text.trim() });

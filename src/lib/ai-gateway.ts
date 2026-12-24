@@ -1,5 +1,8 @@
+import { randomUUID } from "node:crypto";
 import Anthropic from "@anthropic-ai/sdk";
-import { db, doc, getDoc, updateDoc, setDoc, collection, addDoc } from "./server-firestore";
+import { FieldValue } from "firebase-admin/firestore";
+import { runAttempts } from "./ai-attempts";
+import { db, doc, getDoc, setDoc, collection, addDoc } from "./server-firestore";
 import { getGroq, ANALYSIS_MODEL } from "./groq";
 
 // The model every user-facing task runs on, and the one tried when it fails.
@@ -17,11 +20,20 @@ const TOKEN_PRICING: Record<string, { input: number; output: number }> = {
   "gpt-4o-mini": { input: 0.15 / 1000000, output: 0.60 / 1000000 },
 };
 
+// Routes that take a credit run with maxDuration = 300. The chain has to give up before that,
+// because a function killed by the platform never reaches the code that returns the credit.
+const DEFAULT_TIMEOUT_MS = 270_000;
+const ATTEMPT_TIMEOUT_MS = 150_000;
+const MIN_ATTEMPT_MS = 10_000;
+
 export interface GatewayOptions {
   userId?: string;
   correlationId?: string;
-  zodSchema?: { parse: (data: unknown) => unknown }; // optional schema validation
+  /** Throws when the parsed JSON is unusable, so the next model gets a try before the request fails. */
+  validate?: (data: unknown) => unknown;
   isJson?: boolean; // set false for raw plain text responses
+  /** Total time for all attempts. Keep it below the calling route's maxDuration. */
+  timeoutMs?: number;
 }
 
 interface Usage {
@@ -42,11 +54,11 @@ let anthropicClient: Anthropic | null = null;
 function getAnthropic(): Anthropic {
   if (!process.env.ANTHROPIC_API_KEY) throw new Error("ANTHROPIC_API_KEY is not configured.");
   // The gateway runs its own model fallback chain, so one SDK retry is enough.
-  anthropicClient ??= new Anthropic({ maxRetries: 1, timeout: 150_000 });
+  anthropicClient ??= new Anthropic({ maxRetries: 1 });
   return anthropicClient;
 }
 
-async function callAnthropic(model: string, prompt: string): Promise<ProviderResult> {
+async function callAnthropic(model: string, prompt: string, timeoutMs: number): Promise<ProviderResult> {
   const response = await getAnthropic().beta.messages.create({
     model,
     max_tokens: 16000,
@@ -56,7 +68,8 @@ async function callAnthropic(model: string, prompt: string): Promise<ProviderRes
     betas: ["server-side-fallback-2026-07-01"],
     fallbacks: "default",
     messages: [{ role: "user", content: prompt }],
-  });
+    // `timeout` restarts on an SDK retry; the signal caps both tries together.
+  }, { timeout: timeoutMs, signal: AbortSignal.timeout(timeoutMs) });
 
   if (response.stop_reason === "refusal") {
     throw new Error(`Claude declined the request (${response.stop_details?.category ?? "no category"}).`);
@@ -84,7 +97,7 @@ async function callAnthropic(model: string, prompt: string): Promise<ProviderRes
 }
 
 // Last-resort fallbacks, used only when both Claude models fail.
-async function callFreeModel(prompt: string): Promise<ProviderResult> {
+async function callFreeModel(prompt: string, timeoutMs: number): Promise<ProviderResult> {
   const apiKey = process.env.FREEMODEL_API_KEY;
   if (!apiKey) throw new Error("FREEMODEL_API_KEY is not configured.");
 
@@ -101,6 +114,7 @@ async function callFreeModel(prompt: string): Promise<ProviderResult> {
       model: targetModel,
       messages: [{ role: "user", content: prompt }],
     }),
+    signal: AbortSignal.timeout(timeoutMs),
   });
 
   if (!res.ok) {
@@ -119,12 +133,12 @@ async function callFreeModel(prompt: string): Promise<ProviderResult> {
   };
 }
 
-async function callGroq(prompt: string): Promise<ProviderResult> {
+async function callGroq(prompt: string, timeoutMs: number): Promise<ProviderResult> {
   const completion = await getGroq().chat.completions.create({
     model: ANALYSIS_MODEL,
     messages: [{ role: "user", content: prompt }],
     max_completion_tokens: 8192,
-  });
+  }, { timeout: timeoutMs, signal: AbortSignal.timeout(timeoutMs) });
   return {
     content: completion.choices[0]?.message?.content || "",
     model: ANALYSIS_MODEL,
@@ -156,10 +170,16 @@ function attemptChain(routedModel: string | undefined): Attempt[] {
   return chain;
 }
 
-function runAttempt(attempt: Attempt, prompt: string): Promise<ProviderResult> {
-  if (attempt.provider === "Anthropic") return callAnthropic(attempt.model, prompt);
-  if (attempt.provider === "FreeModel") return callFreeModel(prompt);
-  return callGroq(prompt);
+function callProvider(attempt: Attempt, prompt: string, timeoutMs: number): Promise<ProviderResult> {
+  if (attempt.provider === "Anthropic") return callAnthropic(attempt.model, prompt, timeoutMs);
+  if (attempt.provider === "FreeModel") return callFreeModel(prompt, timeoutMs);
+  return callGroq(prompt, timeoutMs);
+}
+
+function parseJson(text: string): unknown {
+  const match = text.match(/\{[\s\S]*\}/);
+  if (!match) throw new Error("AI returned non-JSON output.");
+  return JSON.parse(match[0]);
 }
 
 function costOf(model: string, provider: string, usage: Usage): number {
@@ -182,8 +202,8 @@ export async function generateAICall(
   prompt: string,
   options: GatewayOptions = {}
 ): Promise<{ text: string; parsed?: unknown; traceId: string }> {
-  const traceId = `trace-${Math.random().toString(36).substring(2, 15)}`;
-  const correlationId = options.correlationId || `corr-${Math.random().toString(36).substring(2, 15)}`;
+  const traceId = `trace-${randomUUID()}`;
+  const correlationId = options.correlationId || `corr-${randomUUID()}`;
   const startTime = Date.now();
 
   let routedModel: string | undefined;
@@ -197,69 +217,66 @@ export async function generateAICall(
   const chain = attemptChain(routedModel);
   if (chain.length === 0) throw new Error("No AI provider is configured. Set ANTHROPIC_API_KEY.");
 
-  let lastError: unknown = null;
+  // Rejected answers are billed too, so they count towards the cost of the call.
+  const spent = { tokensInput: 0, tokensOutput: 0, cost: 0 };
+  const baseLog = { traceId, correlationId, userId: options.userId || "anonymous", task };
+  const healthWrites: Promise<void>[] = [];
 
-  for (const attempt of chain) {
-    const attemptStartTime = Date.now();
-    try {
-      const result = await runAttempt(attempt, prompt);
-      const rawResponse = result.content;
-      const latency = Date.now() - attemptStartTime;
+  try {
+    const { attempt, result, parsed } = await runAttempts(
+      chain,
+      async (attempt, timeoutMs) => {
+        const attemptStartTime = Date.now();
+        const result = await callProvider(attempt, prompt, timeoutMs);
+        spent.tokensInput += result.usage.prompt_tokens;
+        spent.tokensOutput += result.usage.completion_tokens;
+        spent.cost += costOf(result.model, attempt.provider, result.usage);
 
-      let parsedJson: unknown = null;
-      if (options.isJson !== false) {
-        const jsonMatch = rawResponse.match(/\{[\s\S]*\}/);
-        if (!jsonMatch) throw new Error("AI returned malformed or non-JSON output.");
-        try {
-          parsedJson = JSON.parse(jsonMatch[0]);
-          if (options.zodSchema) options.zodSchema.parse(parsedJson);
-        } catch {
-          throw new Error("JSON response failed schema validation check.");
-        }
+        const parsed = options.isJson === false ? null : parseJson(result.content);
+        if (parsed !== null) options.validate?.(parsed);
+        healthWrites.push(updateProviderHealth(attempt.provider, true, Date.now() - attemptStartTime));
+        return { attempt, result, parsed };
+      },
+      { totalMs: options.timeoutMs ?? DEFAULT_TIMEOUT_MS, perAttemptMs: ATTEMPT_TIMEOUT_MS, minAttemptMs: MIN_ATTEMPT_MS },
+      (attempt, err, elapsedMs) => {
+        healthWrites.push(updateProviderHealth(attempt.provider, false, elapsedMs));
+        console.warn(`Gateway attempt via ${attempt.provider} ${attempt.model} failed: ${err instanceof Error ? err.message : String(err)}`);
       }
+    );
 
-      await logAICallToDB({
-        traceId,
-        correlationId,
-        userId: options.userId || "anonymous",
-        task,
+    await Promise.all([
+      ...healthWrites,
+      logAICallToDB({
+        ...baseLog,
         provider: attempt.provider,
         model: result.model,
-        tokensInput: result.usage.prompt_tokens,
-        tokensOutput: result.usage.completion_tokens,
-        cost: parseFloat(costOf(result.model, attempt.provider, result.usage).toFixed(6)),
+        ...roundCost(spent),
         latency: Date.now() - startTime,
         status: "success",
-        ...buildContentLog(prompt, rawResponse),
-      });
-
-      await updateProviderHealth(attempt.provider, true, latency);
-
-      return { text: rawResponse, parsed: parsedJson, traceId };
-    } catch (err) {
-      lastError = err;
-      await updateProviderHealth(attempt.provider, false, Date.now() - attemptStartTime);
-      console.warn(`Gateway attempt via ${attempt.provider} ${attempt.model} failed: ${err instanceof Error ? err.message : String(err)}`);
-    }
+        ...buildContentLog(prompt, result.content),
+      }),
+    ]);
+    return { text: result.content, parsed, traceId };
+  } catch (err) {
+    await Promise.all([
+      ...healthWrites,
+      logAICallToDB({
+        ...baseLog,
+        provider: chain[0].provider,
+        model: chain[0].model,
+        ...roundCost(spent),
+        latency: Date.now() - startTime,
+        status: "error",
+        ...buildContentLog(prompt, ""),
+        error: err instanceof Error ? err.message : "Execution collapsed",
+      }),
+    ]);
+    throw err;
   }
+}
 
-  await logAICallToDB({
-    traceId,
-    correlationId,
-    userId: options.userId || "anonymous",
-    task,
-    provider: chain[0].provider,
-    model: chain[0].model,
-    tokensInput: 0,
-    tokensOutput: 0,
-    cost: 0,
-    latency: Date.now() - startTime,
-    status: "error",
-    ...buildContentLog(prompt, ""),
-    error: lastError instanceof Error ? lastError.message : "Execution collapsed",
-  });
-
-  throw lastError || new Error("AI gateway call failed on all providers.");
+function roundCost<T extends { cost: number }>(spent: T): T {
+  return { ...spent, cost: parseFloat(spent.cost.toFixed(6)) };
 }
 
 function buildContentLog(prompt: string, response: string) {
@@ -299,38 +316,22 @@ async function logAICallToDB(log: AICallLog) {
   }
 }
 
+// Increments, not read-then-write: parallel analyses would overwrite each other's counts.
+// Uptime is worked out from these totals where it is shown (api/admin/stats).
 async function updateProviderHealth(provider: string, success: boolean, latency: number) {
   try {
-    const healthRef = doc(db, "provider_health", provider.toLowerCase());
-    const healthSnap = await getDoc(healthRef);
-
-    if (!healthSnap.exists()) {
-      await setDoc(healthRef, {
+    await setDoc(
+      doc(db, "provider_health", provider.toLowerCase()),
+      {
         provider,
-        requests: 1,
-        successes: success ? 1 : 0,
-        errors: success ? 0 : 1,
-        totalLatency: latency,
-        uptime: success ? 100 : 0,
+        requests: FieldValue.increment(1),
+        successes: FieldValue.increment(success ? 1 : 0),
+        errors: FieldValue.increment(success ? 0 : 1),
+        totalLatency: FieldValue.increment(latency),
         lastUpdated: new Date().toISOString(),
-      });
-    } else {
-      const data = healthSnap.data();
-      const newRequests = (data.requests || 0) + 1;
-      const newSuccesses = (data.successes || 0) + (success ? 1 : 0);
-      const newErrors = (data.errors || 0) + (success ? 0 : 1);
-      const newTotalLatency = (data.totalLatency || 0) + latency;
-      const calculatedUptime = (newSuccesses / newRequests) * 100;
-
-      await updateDoc(healthRef, {
-        requests: newRequests,
-        successes: newSuccesses,
-        errors: newErrors,
-        totalLatency: newTotalLatency,
-        uptime: parseFloat(calculatedUptime.toFixed(1)),
-        lastUpdated: new Date().toISOString(),
-      });
-    }
+      },
+      { merge: true }
+    );
   } catch (err) {
     console.error("Failed to update provider health:", err);
   }

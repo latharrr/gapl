@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse, after } from "next/server";
 import { getAdminDb } from "@/lib/firebase-admin";
 import { FieldValue } from "firebase-admin/firestore";
+import { SITE_URL } from "@/lib/site";
 
 export const runtime = "nodejs";
 
@@ -109,10 +110,13 @@ export async function GET(
             const msgRef = db.collection("email_messages").doc(emailId);
             const msgSnap = await msgRef.get();
             if (msgSnap.exists) {
+              const message = msgSnap.data() ?? {};
+              // A click never hides that the message bounced, failed or was reported as spam.
+              const terminal = ["bounced", "complained", "failed", "unsubscribed"].includes(message.status);
               await msgRef.update({
-                status: "clicked",
-                clickedAt: timestamp,
-                firstVisitAt: msgSnap.data()?.firstVisitAt || timestamp,
+                ...(terminal ? {} : { status: "clicked" }),
+                clickedAt: message.clickedAt || timestamp,
+                firstVisitAt: message.firstVisitAt || timestamp,
               });
             }
           })()
@@ -126,10 +130,9 @@ export async function GET(
     });
 
     // 4. Set Cookie and Redirect
-    const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://gapl.vercel.app";
     const absoluteTargetUrl = targetUrl.startsWith("http")
       ? targetUrl
-      : `${appUrl}${targetUrl.startsWith("/") ? "" : "/"}${targetUrl}`;
+      : `${SITE_URL}${targetUrl.startsWith("/") ? "" : "/"}${targetUrl}`;
 
     const redirectResponse = NextResponse.redirect(new URL(absoluteTargetUrl));
     if (isUnique) {
@@ -143,8 +146,7 @@ export async function GET(
 
     return redirectResponse;
   } catch (err) {
-    console.error("Redirect redirect tracker failed:", err);
-    const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://gapl.vercel.app";
-    return NextResponse.redirect(new URL(appUrl));
+    console.error("Link redirect failed:", err);
+    return NextResponse.redirect(new URL(SITE_URL));
   }
 }

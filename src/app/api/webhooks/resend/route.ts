@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { FieldValue } from "firebase-admin/firestore";
+import { WEBHOOK_FAILURE_ACTION } from "@/lib/alerts-calculator";
 import { getAdminDb } from "@/lib/firebase-admin";
 import { Webhook } from "svix";
 
@@ -21,6 +23,28 @@ interface ResendWebhookPayload {
   data: ResendWebhookData;
 }
 
+// Svix signs with `svix-*` headers; the Standard Webhooks spelling is `webhook-*`. Accept either.
+function signatureHeader(req: NextRequest, name: "id" | "timestamp" | "signature"): string {
+  return req.headers.get(`svix-${name}`) || req.headers.get(`webhook-${name}`) || "";
+}
+
+/** Counted in one audit entry per hour, so a flood of bad requests can't flood the log. Read by computeAlerts. */
+async function recordRefusal() {
+  const timestamp = new Date().toISOString();
+  await getAdminDb().collection("audit_logs").doc(`${WEBHOOK_FAILURE_ACTION}-${timestamp.slice(0, 13)}`).set(
+    {
+      timestamp,
+      adminId: "system",
+      adminEmail: "system",
+      adminRole: "system",
+      action: WEBHOOK_FAILURE_ACTION,
+      details: "Resend webhook signature did not match RESEND_WEBHOOK_SECRET.",
+      count: FieldValue.increment(1),
+    },
+    { merge: true }
+  );
+}
+
 export async function POST(req: NextRequest) {
   const secret = process.env.RESEND_WEBHOOK_SECRET;
   const payloadText = await req.text();
@@ -29,9 +53,9 @@ export async function POST(req: NextRequest) {
   
   // 1. Signature Verification
   if (secret) {
-    const svixId = req.headers.get("webhook-id") || "";
-    const svixTimestamp = req.headers.get("webhook-timestamp") || "";
-    const svixSignature = req.headers.get("webhook-signature") || "";
+    const svixId = signatureHeader(req, "id");
+    const svixTimestamp = signatureHeader(req, "timestamp");
+    const svixSignature = signatureHeader(req, "signature");
 
     if (!svixId || !svixTimestamp || !svixSignature) {
       return NextResponse.json({ error: "Missing SVIX webhook headers." }, { status: 400 });
@@ -46,6 +70,7 @@ export async function POST(req: NextRequest) {
       }) as ResendWebhookPayload;
     } catch (err: unknown) {
       console.error("Webhook signature verification failed:", err instanceof Error ? err.message : err);
+      await recordRefusal().catch((e) => console.error("Could not record the refused webhook:", e));
       return NextResponse.json({ error: "Webhook verification failed." }, { status: 400 });
     }
   } else if (process.env.NODE_ENV === "production") {
@@ -62,6 +87,9 @@ export async function POST(req: NextRequest) {
     }
   }
 
+  // Set once this delivery is claimed, so a failure below can hand it back for Resend's retry.
+  let claimedEvent: FirebaseFirestore.DocumentReference | null = null;
+
   try {
     const eventType = payload.type; // e.g. email.sent, email.delivered, email.opened, email.clicked, email.bounced
     const emailData = payload.data;
@@ -75,7 +103,7 @@ export async function POST(req: NextRequest) {
 
     // 1.5. Idempotency check using webhook_events collection. create() is atomic:
     // two concurrent deliveries of the same event cannot both pass, unlike get()+set().
-    const svixId = req.headers.get("webhook-id") || payload.id || `evt-${resendEmailId}-${eventType}`;
+    const svixId = signatureHeader(req, "id") || payload.id || `evt-${resendEmailId}-${eventType}`;
     const webhookEventRef = db.collection("webhook_events").doc(svixId);
 
     try {
@@ -84,6 +112,7 @@ export async function POST(req: NextRequest) {
         type: eventType,
         receivedAt: new Date().toISOString(),
       });
+      claimedEvent = webhookEventRef;
     } catch (err: unknown) {
       // Firestore ALREADY_EXISTS (gRPC code 6) means this delivery was already processed.
       if ((err as { code?: number })?.code === 6) {
@@ -186,6 +215,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ success: true });
   } catch (err: unknown) {
     console.error("Error processing Resend Webhook:", err);
+    // Otherwise the retry would be dropped as a duplicate and the event lost.
+    await claimedEvent?.delete().catch((e) => console.error("Could not release webhook event:", e));
     return NextResponse.json({ error: "Failed to process webhook." }, { status: 500 });
   }
 }

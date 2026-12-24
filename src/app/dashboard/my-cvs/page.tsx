@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
-import { getUserCVs, type SavedCV } from "@/lib/firebase";
+import { getUserCVs, type SavedCV } from "@/lib/firebase-db";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/utils";
 import { Sheet, PageHeader, EmptyState, Loading, APP_PAGE } from "@/components/ui/Sheet";

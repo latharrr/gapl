@@ -2,6 +2,7 @@ import { getAdminDb } from "./firebase-admin";
 import { sendEmail } from "./resend";
 import { createTrackableLink } from "./link-tracker";
 import { emailLayout, emailButton, escapeHtml, EMAIL } from "./email-layout";
+import { SITE_URL } from "./site";
 
 // Utility to parse and replace all links targeting Gapl with tracked redirects
 async function rewriteLinks({
@@ -15,17 +16,12 @@ async function rewriteLinks({
   emailId: string;
   userId: string;
 }): Promise<string> {
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://gapl.vercel.app";
-  // Regex matches href="https://gapl.vercel.app/..." or href="http://localhost:3000/..."
-  const regex = new RegExp(`href=["'](${appUrl}[^"']*)["']`, "g");
-  const matches = [...html.matchAll(regex)];
-
+  const urls = new Set([...html.matchAll(/href="([^"]*)"/g)].map((match) => match[1]));
   let rewrittenHtml = html;
 
-  for (const match of matches) {
-    const originalUrl = match[1];
+  for (const originalUrl of urls) {
     // Brand links (logo, footer) point at the bare homepage; don't spend a tracked link on them.
-    if (originalUrl === appUrl || originalUrl === `${appUrl}/`) continue;
+    if (!originalUrl.startsWith(`${SITE_URL}/`) || originalUrl === `${SITE_URL}/`) continue;
 
     // Determine link name based on URL
     let linkName = "CTA Link";
@@ -34,20 +30,15 @@ async function rewriteLinks({
     else if (originalUrl.includes("/dashboard")) linkName = "User Dashboard Link";
     else if (originalUrl.includes("/billing") || originalUrl.includes("/pricing")) linkName = "Billing Pricing Link";
 
-    // Generate unique short id
-    const linkId = Math.random().toString(36).substring(2, 8);
-
-    // Register trackable link
     const trackingUrl = await createTrackableLink({
-      id: linkId,
-      targetUrl: originalUrl.replace(appUrl, "") || "/", // save path only
+      targetUrl: originalUrl.slice(SITE_URL.length), // save path only
       name: linkName,
       campaignId,
       emailId,
       userId,
     });
 
-    rewrittenHtml = rewrittenHtml.replace(originalUrl, trackingUrl);
+    rewrittenHtml = rewrittenHtml.replaceAll(`href="${originalUrl}"`, `href="${trackingUrl}"`);
   }
 
   return rewrittenHtml;
@@ -190,7 +181,6 @@ function figures(items: { label: string; value: string; color?: string }[]): str
 }
 
 export async function sendWelcomeEmail(userId: string, email: string, name: string) {
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://gapl.vercel.app";
   const safeName = escapeHtml(String(name || "there").slice(0, 80));
 
   const bodyHtml =
@@ -202,7 +192,7 @@ export async function sendWelcomeEmail(userId: string, email: string, name: stri
       <li><strong>What to build next:</strong> a week-by-week roadmap to close them.</li>
     </ul>` +
     para("Your first analysis is free.") +
-    cta(`${appUrl}/analyze`, "Read my resume");
+    cta(`${SITE_URL}/analyze`, "Read my resume");
 
   return dispatchEmail({
     userId,
@@ -223,8 +213,6 @@ export async function sendReportReadyEmail(
   atsScore: number,
   readiness: number
 ) {
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://gapl.vercel.app";
-
   const bodyHtml =
     h2("Your read is ready.") +
     para("Gapl has finished reading your resume. Here's where it stands:") +
@@ -233,7 +221,7 @@ export async function sendReportReadyEmail(
       { label: "Readiness", value: String(readiness) },
     ]) +
     para("Your report has the recruiter's verdict, the gaps behind it, and a week-by-week roadmap to close them.") +
-    cta(`${appUrl}/report/${encodeURIComponent(reportId)}`, "Open my report");
+    cta(`${SITE_URL}/report/${encodeURIComponent(reportId)}`, "Open my report");
 
   return dispatchEmail({
     userId,
@@ -255,7 +243,6 @@ export async function sendPaymentSuccessEmail(
   credits: number,
   amount: number // whole rupees, e.g. 199
 ) {
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://gapl.vercel.app";
   const rupees = `₹${Number(amount || 0).toLocaleString("en-IN")}`;
   const creditLabel = `${credits} credit${credits === 1 ? "" : "s"}`;
 
@@ -269,7 +256,7 @@ export async function sendPaymentSuccessEmail(
       <tr><td style="padding:10px 16px;color:${EMAIL.muted};background-color:${EMAIL.band};">Status</td><td style="padding:10px 16px;font-weight:700;color:${EMAIL.success};text-align:right;background-color:${EMAIL.band};">Captured · credits added</td></tr>
     </table>` +
     para("Keep this email as your receipt.") +
-    cta(`${appUrl}/dashboard`, "Go to my dashboard");
+    cta(`${SITE_URL}/dashboard`, "Go to my dashboard");
 
   return dispatchEmail({
     userId,
@@ -290,8 +277,6 @@ export async function sendDay1ReminderEmail(
   topGap: string,
   recommendedProject: string
 ) {
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://gapl.vercel.app";
-
   const bodyHtml =
     h2("Your roadmap hasn't started yet.") +
     para("One build closes the gap that's costing you the most:") +
@@ -300,7 +285,7 @@ export async function sendDay1ReminderEmail(
       <tr><td style="padding:14px 16px;background-color:${EMAIL.band};">${label("Build next", EMAIL.fix)}<span style="font-size:16px;font-weight:700;color:${EMAIL.fix};">${escapeHtml(recommendedProject)}</span></td></tr>
     </table>` +
     para("Tick off the first task today and your readiness starts moving.") +
-    cta(`${appUrl}/report/${encodeURIComponent(reportId)}#roadmap`, "Start my roadmap");
+    cta(`${SITE_URL}/report/${encodeURIComponent(reportId)}#roadmap`, "Start my roadmap");
 
   return dispatchEmail({
     userId,
@@ -322,8 +307,6 @@ export async function sendRoadmapMilestoneEmail(
   currentReadiness: number,
   targetReadiness: number
 ) {
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://gapl.vercel.app";
-
   const bodyHtml =
     h2(`You're ${escapeHtml(percentage)}% through your roadmap.`) +
     para("You're closing your gaps. Here's where your projected readiness stands:") +
@@ -332,7 +315,7 @@ export async function sendRoadmapMilestoneEmail(
       { label: "Target", value: String(targetReadiness), color: EMAIL.success },
     ]) +
     para("Finish the remaining tasks, then re-analyze your updated resume for a fresh read.") +
-    cta(`${appUrl}/report/${encodeURIComponent(reportId)}#roadmap`, "Keep going");
+    cta(`${SITE_URL}/report/${encodeURIComponent(reportId)}#roadmap`, "Keep going");
 
   return dispatchEmail({
     userId,
@@ -352,13 +335,11 @@ export async function sendDay7ReminderEmail(
   reportId: string,
   completedTasksCount: number
 ) {
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://gapl.vercel.app";
-
   const bodyHtml =
     h2("A week into your roadmap.") +
     para(`It's been a week since Gapl prepared your roadmap. You've completed <strong>${escapeHtml(completedTasksCount)}</strong> ${completedTasksCount === 1 ? "task" : "tasks"} so far.`) +
     para("Steady weekly progress is what turns a reject into a shortlist. Pick up the next task.") +
-    cta(`${appUrl}/report/${encodeURIComponent(reportId)}#roadmap`, "Pick up the next task");
+    cta(`${SITE_URL}/report/${encodeURIComponent(reportId)}#roadmap`, "Pick up the next task");
 
   return dispatchEmail({
     userId,
@@ -373,13 +354,11 @@ export async function sendDay7ReminderEmail(
 
 // ── Reanalysis Reminder ───────────────────────────────────────────────────────
 export async function sendReanalysisReminderEmail(userId: string, email: string) {
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://gapl.vercel.app";
-
   const bodyHtml =
     h2("Time for a fresh read?") +
     para("If you've finished roadmap tasks or built new projects, your resume has changed.") +
     para("Upload the updated version for a fresh read and see which gaps you've closed.") +
-    cta(`${appUrl}/analyze`, "Re-analyze my resume");
+    cta(`${SITE_URL}/analyze`, "Re-analyze my resume");
 
   return dispatchEmail({
     userId,

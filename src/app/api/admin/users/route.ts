@@ -3,6 +3,7 @@ import { db, collection, getDocs, doc, getDoc, updateDoc, query, orderBy, limit,
 import { logAuditAction } from "@/lib/audit-logger";
 import { requireAdmin, deleteAuthUser } from "@/lib/firebase-admin";
 import { cascadeDeleteUserData } from "@/lib/user-deletion";
+import { serializeTimestamps } from "@/lib/timestamps";
 
 export const runtime = "nodejs";
 
@@ -25,7 +26,7 @@ export async function GET(req: NextRequest) {
     }
 
     const snap = await getDocs(q);
-    const users = snap.docs.map((d) => ({ uid: d.id, ...d.data() }));
+    const users = snap.docs.map((d) => serializeTimestamps({ uid: d.id, ...d.data() }));
     const lastDoc = snap.docs.length > 0 ? snap.docs[snap.docs.length - 1].id : null;
 
     return NextResponse.json({ users, nextCursor: lastDoc, hasMore: snap.docs.length === PAGE_SIZE });
@@ -107,6 +108,13 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: "Unauthorized role for user suspension." }, { status: 403 });
       }
 
+      if (typeof data?.suspended !== "boolean") {
+        return NextResponse.json({ error: "suspended must be true or false." }, { status: 400 });
+      }
+      if (targetUser.role === "super_admin" && !isSuperAdmin) {
+        return NextResponse.json({ error: "Only super_admin can suspend another super_admin." }, { status: 403 });
+      }
+
       const suspended = data.suspended;
       await updateDoc(targetRef, { suspended });
       
@@ -128,7 +136,7 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: "Only super_admin can delete users." }, { status: 403 });
       }
 
-      // 1. Cascade Firestore deletes (9 collections)
+      // 1. Cascade Firestore deletes
       await cascadeDeleteUserData(targetUid);
 
       // 2. Delete Auth account last

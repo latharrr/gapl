@@ -2,7 +2,6 @@
 
 import { useState, useCallback, useRef, useEffect, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { motion, AnimatePresence } from "framer-motion";
 import { useDropzone } from "react-dropzone";
 import { Button } from "@/components/ui/Button";
 import { ANALYSIS_STAGES } from "@/lib/mock-data";
@@ -298,7 +297,7 @@ function AnalyzeFlow() {
       const data = await response.json();
       void refreshUserDoc();
 
-      if (response.status === 403 || data.code === "LIMIT_REACHED") {
+      if (data.code === "LIMIT_REACHED") {
         setShowPaywall(true);
         setStage("resume");
         return;
@@ -343,13 +342,6 @@ function AnalyzeFlow() {
   if (stage === "loading") {
     return <LoadingScreen loadingStep={loadingStep} role={selectedRole} tier={selectedTier} />;
   }
-
-  const stepMotion = {
-    initial: { opacity: 0, y: 8 },
-    animate: { opacity: 1, y: 0 },
-    exit: { opacity: 0, y: -8 },
-    transition: { duration: 0.25, ease: [0.16, 1, 0.3, 1] as const },
-  };
 
   return (
     <div className="min-h-screen on-desk flex flex-col">
@@ -460,9 +452,8 @@ function AnalyzeFlow() {
         <div className="page w-full max-w-2xl mx-auto rounded-[10px] overflow-hidden">
           <StepRoute steps={steps.map((st) => st.label)} current={currentIndex} />
           <div className="px-5 sm:px-12 py-8 sm:py-11">
-          <AnimatePresence mode="wait">
             {stage === "role" && (
-              <motion.div key="role" {...stepMotion}>
+              <div key="role" className="enter">
                 <h1 className="display text-[clamp(1.9rem,5vw,2.6rem)]">What role are you applying for?</h1>
                 <p className="mt-2 text-ink-secondary">This decides what a recruiter looks for in your resume.</p>
                 <OptionList
@@ -475,11 +466,11 @@ function AnalyzeFlow() {
                 <Button className="w-full mt-6" size="lg" disabled={!selectedRole} onClick={() => setStage("tier")}>
                   Continue <ChevronRight size={17} />
                 </Button>
-              </motion.div>
+              </div>
             )}
 
             {stage === "tier" && (
-              <motion.div key="tier" {...stepMotion}>
+              <div key="tier" className="enter">
                 <h1 className="display text-[clamp(1.9rem,5vw,2.6rem)]">Which companies are you targeting?</h1>
                 <p className="mt-2 text-ink-secondary">The bar for a {selectedRole || "candidate"} is very different across tiers.</p>
                 <OptionList
@@ -495,11 +486,11 @@ function AnalyzeFlow() {
                     Continue <ChevronRight size={17} />
                   </Button>
                 </div>
-              </motion.div>
+              </div>
             )}
 
             {stage === "resume" && (
-              <motion.div key="resume" {...stepMotion}>
+              <div key="resume" className="enter">
                 <h1 className="display text-[clamp(1.9rem,5vw,2.6rem)]">Upload your resume</h1>
                 <p className="mt-2 text-ink-secondary">
                   {selectedRole} · {selectedTier}. PDF or TXT; for DOCX, paste the text.
@@ -611,11 +602,11 @@ function AnalyzeFlow() {
                     {validating ? "Checking resume" : "Continue"} {!validating && <ChevronRight size={17} />}
                   </Button>
                 </div>
-              </motion.div>
+              </div>
             )}
 
             {stage === "jd" && (
-              <motion.div key="jd" {...stepMotion}>
+              <div key="jd" className="enter">
                 {restoredFileName && (
                   <p className="mb-4 flex items-start gap-2 text-sm text-success">
                     <FileText size={15} className="mt-0.5 shrink-0" />
@@ -641,9 +632,8 @@ function AnalyzeFlow() {
                     {jdText.trim() ? "Read my resume" : "Skip and read my resume"} <ChevronRight size={17} />
                   </Button>
                 </div>
-              </motion.div>
+              </div>
             )}
-          </AnimatePresence>
           </div>
         </div>
       </div>

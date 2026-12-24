@@ -4,7 +4,6 @@ import { Suspense, useState } from "react";
 import Link from "next/link";
 import { AuthPanel, AuthMobileBar } from "@/components/brand/AuthPanel";
 import { useRouter, useSearchParams } from "next/navigation";
-import { motion } from "framer-motion";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { signInWithEmail, signInWithGoogle, createUserDocument, resetPassword } from "@/lib/firebase";
@@ -93,11 +92,7 @@ function LoginForm() {
 
       {/* Right panel */}
       <div className="flex-1 flex items-center justify-center px-3 py-8 sm:p-6">
-        <motion.div
-          initial={{ opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="page w-full max-w-md rounded-[12px] px-5 py-8 sm:px-10 sm:py-10"
-        >
+        <div className="enter page w-full max-w-md rounded-[12px] px-5 py-8 sm:px-10 sm:py-10">
           {resetMode ? (
             <>
               <h1 className="display text-[2.25rem] mb-2">Reset password</h1>
@@ -227,7 +222,7 @@ function LoginForm() {
               </p>
             </>
           )}
-        </motion.div>
+        </div>
       </div>
     </div>
   );

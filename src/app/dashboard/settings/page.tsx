@@ -6,7 +6,8 @@ import { Sheet, PageHeader, APP_PAGE } from "@/components/ui/Sheet";
 import { Input } from "@/components/ui/Input";
 import { useAuth } from "@/context/AuthContext";
 import { AlertTriangle, CheckCircle2 } from "lucide-react";
-import { updateUserProfile, logOut, changePassword } from "@/lib/firebase";
+import { logOut, changePassword } from "@/lib/firebase";
+import { updateUserProfile } from "@/lib/firebase-db";
 import { authErrorMessage } from "@/lib/auth-errors";
 import toast from "react-hot-toast";
 import { authFetch } from "@/lib/auth-fetch";
@@ -104,6 +105,8 @@ export default function SettingsPage() {
         throw new Error(data.error || "Failed to delete account.");
       }
       await logOut();
+      // A full page load, so nothing of the deleted account stays in memory.
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
       window.location.href = "/";
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to delete account.");

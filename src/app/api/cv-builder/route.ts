@@ -4,6 +4,7 @@ import { releaseAnalysis, reserveAnalysis, UsageLimitError } from "@/lib/analysi
 import { validateCvResult } from "@/lib/cv-validation";
 import { requireUser } from "@/lib/firebase-admin";
 import { takeRateLimit } from "@/lib/rate-limit";
+import { readResumeFile } from "@/lib/resume-parser";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -113,53 +114,19 @@ export async function POST(req: NextRequest) {
     if (contentType.includes("multipart/form-data")) {
       // ── File upload path ──────────────────────────────────────────────────
       const form = await req.formData();
-      role        = (form.get("role") as string) || "";
-      seniority   = (form.get("seniority") as string) || "";
-      companyType = (form.get("companyType") as string) || "";
-      companyName = (form.get("companyName") as string) || "";
-      jdText      = (form.get("jdText") as string) || "";
+      role        = String(form.get("role") || "");
+      seniority   = String(form.get("seniority") || "");
+      companyType = String(form.get("companyType") || "");
+      companyName = String(form.get("companyName") || "");
+      jdText      = String(form.get("jdText") || "");
 
-      const file = form.get("resumeFile") as File | null;
-      if (!file) {
+      const upload = form.get("resumeFile");
+      if (!(upload instanceof File)) {
         return NextResponse.json({ error: "No file uploaded." }, { status: 400 });
       }
-      if (file.size > 5 * 1024 * 1024) {
-        return NextResponse.json({ error: "Upload a resume under 5 MB." }, { status: 400 });
-      }
-
-      const bytes = await file.arrayBuffer();
-      const buffer = Buffer.from(bytes);
-
-      if (file.type === "text/plain") {
-        resumeText = buffer.toString("utf-8");
-      } else if (file.type === "application/pdf" || file.name.endsWith(".pdf")) {
-        try {
-          // Extract text from PDF using unpdf
-          const { extractText } = await import("unpdf");
-          const result = await extractText(new Uint8Array(buffer), { mergePages: true });
-          resumeText = Array.isArray(result.text) ? result.text.join(" ") : (result.text as string);
-        } catch (pdfErr) {
-          console.warn("unpdf extraction failed, trying pdf-parse fallback...", pdfErr);
-          try {
-            const pdf = await import("pdf-parse");
-            // pdf-parse may expose its parser as the module itself or as .default
-            type PdfParseFn = (data: Buffer) => Promise<{ text?: string }>;
-            const pdfModule = pdf as unknown as { default?: PdfParseFn } & PdfParseFn;
-            const parser: PdfParseFn = pdfModule.default ?? pdfModule;
-            const data = await parser(buffer);
-            resumeText = data.text || "";
-          } catch (pdfErr2) {
-            console.error("All PDF extraction libraries failed:", pdfErr2);
-            // Last resort: extract printable ASCII characters
-            resumeText = buffer.toString("utf-8").replace(/[^\x20-\x7E\n\r\t]/g, " ");
-          }
-        }
-      } else {
-        return NextResponse.json(
-          { error: "Upload a PDF or TXT resume. For DOCX files, paste the resume text." },
-          { status: 400 }
-        );
-      }
+      const file = await readResumeFile(upload);
+      if (file.error !== undefined) return NextResponse.json({ error: file.error }, { status: 400 });
+      resumeText = file.text;
     } else {
       // ── JSON / paste path ─────────────────────────────────────────────────
       const body = await req.json();
@@ -198,6 +165,7 @@ export async function POST(req: NextRequest) {
       reserved = true;
       const { parsed } = await generateAICall("resume-optimization", prompt, {
         userId: user.uid,
+        validate: validateCvResult,
       });
 
       return NextResponse.json({ result: validateCvResult(parsed) });

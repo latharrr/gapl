@@ -40,3 +40,20 @@ export async function extractText(file: File): Promise<string> {
   const { text } = await unpdfExtract(new Uint8Array(await file.arrayBuffer()), { mergePages: true });
   return Array.isArray(text) ? text.join("\n") : text;
 }
+
+const MAX_FILE_SIZE = 5 * 1024 * 1024;
+const ALLOWED_MIME_TYPES = new Set(["application/pdf", "text/plain"]);
+const ALLOWED_EXTENSIONS = new Set([".pdf", ".txt"]);
+
+/** Checks an uploaded resume and reads its text. `error` is safe to show to the user. */
+export async function readResumeFile(file: File): Promise<{ text: string; error?: undefined } | { text?: undefined; error: string }> {
+  if (file.size > MAX_FILE_SIZE) return { error: "File is too large. Upload a resume under 5 MB." };
+  if (!ALLOWED_MIME_TYPES.has(file.type) && !ALLOWED_EXTENSIONS.has(extension(file.name))) {
+    return { error: "Upload a PDF or TXT resume. For DOCX files, paste the resume text." };
+  }
+  try {
+    return { text: await extractText(file) };
+  } catch {
+    return { error: "Could not read the file. If it is scanned, paste your resume text instead." };
+  }
+}

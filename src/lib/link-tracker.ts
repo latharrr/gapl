@@ -1,4 +1,11 @@
 import { getAdminDb } from "./firebase-admin";
+import { randomBytes } from "node:crypto";
+import { SITE_URL } from "./site";
+
+/** Random enough that two links never share an id, and that ids can't be guessed. */
+export function newLinkId(): string {
+  return randomBytes(8).toString("base64url");
+}
 
 export interface TrackableLink {
   id: string;
@@ -32,33 +39,29 @@ export async function createTrackableLink({
   const db = getAdminDb();
   
   // Use provided ID or generate a compact unique slug
-  const shortId = id || Math.random().toString(36).substring(2, 8);
+  const shortId = id || newLinkId();
   const docRef = db.collection("trackable_links").doc(shortId);
 
-  // Avoid overwriting if link document already exists for this exact campaigns structure
-  const snap = await docRef.get();
-  if (!snap.exists) {
-    const linkDoc: TrackableLink = {
-      id: shortId,
-      campaignId,
-      emailId,
-      userId,
-      name,
-      targetUrl,
-      clickCount: 0,
-      uniqueClicks: 0,
-      firstClickedAt: null,
-      lastClickedAt: null,
-      createdAt: new Date().toISOString(),
-    };
-    await docRef.set(linkDoc);
-  }
+  const linkDoc: TrackableLink = {
+    id: shortId,
+    campaignId,
+    emailId,
+    userId,
+    name,
+    targetUrl,
+    clickCount: 0,
+    uniqueClicks: 0,
+    firstClickedAt: null,
+    lastClickedAt: null,
+    createdAt: new Date().toISOString(),
+  };
+  // create() refuses an id that is taken, so a link can never end up pointing at another link's target.
+  await docRef.create(linkDoc);
 
   // A dedicated links.* domain (routed by src/proxy.ts) when one is configured; otherwise the app's own /api/t route.
   const trackingDomain = process.env.NEXT_PUBLIC_TRACKING_DOMAIN;
   if (trackingDomain) return `https://${trackingDomain}/${shortId}`;
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://gapl.vercel.app";
-  return `${appUrl}/api/t/${shortId}`;
+  return `${SITE_URL}/api/t/${shortId}`;
 }
 
 export async function getLastTouchAttribution(userId: string) {

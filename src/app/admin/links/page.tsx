@@ -16,6 +16,7 @@ import {
   AlertTriangle,
 } from "lucide-react";
 import toast from "react-hot-toast";
+import { SITE_HOST } from "@/lib/site";
 
 interface FirestoreTimestamp {
   toDate: () => Date;
@@ -346,7 +347,7 @@ export default function AdminLinksPage() {
                 </tr>
               ) : (
                 links.map((link: ShortLink) => {
-                  const trackingDomain = process.env.NEXT_PUBLIC_TRACKING_DOMAIN || `${(process.env.NEXT_PUBLIC_APP_URL || "https://gapl.vercel.app").replace(/^https?:\/\//, "")}/api/t`;
+                  const trackingDomain = process.env.NEXT_PUBLIC_TRACKING_DOMAIN || `${SITE_HOST}/api/t`;
                   const shortUrl = `https://${trackingDomain}/${link.id}`;
                   return (
                     <tr key={link.id} className="hover:bg-surface-muted transition-colors">

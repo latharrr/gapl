@@ -1,15 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminDb, requireUser } from "@/lib/firebase-admin";
+import { serializeTimestamps } from "@/lib/timestamps";
 
 export const runtime = "nodejs";
-
-function normalizeCreatedAt(data: FirebaseFirestore.DocumentData) {
-  const createdAt = data.createdAt;
-  if (createdAt && typeof createdAt.toDate === "function") {
-    return { ...data, createdAt: createdAt.toDate().toISOString() };
-  }
-  return data;
-}
 
 export async function GET(
   req: NextRequest,
@@ -35,5 +28,5 @@ export async function GET(
     return NextResponse.json({ error: "You do not have access to this report." }, { status: 403 });
   }
 
-  return NextResponse.json({ report: { id: snapshot.id, ...normalizeCreatedAt(report) } });
+  return NextResponse.json({ report: serializeTimestamps({ ...report, id: snapshot.id }) });
 }
