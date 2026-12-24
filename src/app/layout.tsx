@@ -61,7 +61,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className={`${mona.variable} ${news.variable} ${cmu.variable}`} suppressHydrationWarning>
+    <html lang="en" data-scroll-behavior="smooth" className={`${mona.variable} ${news.variable} ${cmu.variable}`} suppressHydrationWarning>
       <head>
         <script
           type="application/ld+json"
@@ -77,15 +77,14 @@ export default function RootLayout({
           }}
         />
         {/* js: lets CSS hold the sample resume's marks until they scroll into view; without JS they simply show.
-            lite: phones, touch, low memory/cores, data saver or slow links get the light page (no film canvas,
-            no smooth scroll, no blur), set before first paint so nothing heavy starts. */}
+            lite: phones, touch, low memory/cores, data saver or slow links keep fewer film frames in memory. */}
         <script dangerouslySetInnerHTML={{ __html: "var d=document.documentElement,n=navigator,c=n.connection||{};d.classList.add('js');if(matchMedia('(max-width: 768px), (pointer: coarse)').matches||(n.deviceMemory||8)<=4||(n.hardwareConcurrency||8)<=4||c.saveData||/2g|3g/.test(c.effectiveType||''))d.classList.add('lite')" }} />
       </head>
       <body className="bg-surface-muted text-ink antialiased">
         <AuthProvider>{children}</AuthProvider>
         <Toasts />
-        <Script src="https://www.googletagmanager.com/gtag/js?id=G-VSMQMTMLQM" strategy="afterInteractive" />
-        <Script src="/ga-init.js" strategy="afterInteractive" />
+        <Script src="https://www.googletagmanager.com/gtag/js?id=G-VSMQMTMLQM" strategy="lazyOnload" />
+        <Script src="/ga-init.js" strategy="lazyOnload" />
       </body>
     </html>
   );

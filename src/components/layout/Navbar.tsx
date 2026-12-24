@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useLenis } from "lenis/react";
 import { Button } from "@/components/ui/Button";
 import { Wordmark } from "@/components/brand/Wordmark";
 import { Menu, X } from "lucide-react";
@@ -28,7 +27,6 @@ export function Navbar({ app = false }: { app?: boolean } = {}) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const pathname = usePathname();
   const { user, loading } = useAuth();
-  const lenis = useLenis(); // only set on the landing, inside SmoothScroll
 
   // Close mobile menu on route change — adjust state during render, no effect.
   const [prevPathname, setPrevPathname] = useState(pathname);
@@ -42,12 +40,10 @@ export function Navbar({ app = false }: { app?: boolean } = {}) {
     if (!mobileOpen) return;
     const previous = document.body.style.overflow;
     document.body.style.overflow = "hidden";
-    lenis?.stop();
     return () => {
       document.body.style.overflow = previous;
-      lenis?.start();
     };
-  }, [mobileOpen, lenis]);
+  }, [mobileOpen]);
 
   const links = app && user ? appLinks : navLinks;
 
@@ -58,7 +54,7 @@ export function Navbar({ app = false }: { app?: boolean } = {}) {
 
   return (
     <>
-      <header className={cn("fixed top-0 left-0 right-0 z-50 border-b", "landing bg-[#fcfcfc]/85 backdrop-blur-xl border-border-DEFAULT")}>
+      <header className={cn("fixed top-0 left-0 right-0 z-50 border-b", "landing bg-[#fcfcfc]/95 border-border-DEFAULT")}>
         <nav className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-6">
           <Link href={user ? "/dashboard" : "/"} aria-label="Gapl home" className="shrink-0">
             <Wordmark />

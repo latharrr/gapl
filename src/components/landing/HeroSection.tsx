@@ -5,10 +5,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronDown, FileUp } from "lucide-react";
 import Image from "next/image";
-import gsap from "gsap";
-import { useGSAP } from "@gsap/react";
 import { buttonBase, buttonVariants } from "@/components/ui/Button";
 import { SAMPLE } from "@/lib/sample-report";
+import { useOnScreen } from "@/hooks/useOnScreen";
 import { trackEvent } from "@/lib/analytics";
 import { handOffResume } from "@/lib/resume-handoff";
 import { ROLES, TIERS, analyzeHref } from "@/lib/targets";
@@ -24,20 +23,6 @@ export function HeroSection() {
   const [dragging, setDragging] = useState(false);
   const [error, setError] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
-  const heroRef = useRef<HTMLElement>(null);
-
-  // As the page scrolls, the photo eases closer and the copy lifts away.
-  useGSAP(
-    () => {
-      gsap.matchMedia().add("(prefers-reduced-motion: no-preference)", () => {
-        const st = { trigger: heroRef.current, start: "top top", end: "bottom top", scrub: true };
-        gsap.to("[data-hero-media]", { scale: 1.12, ease: "none", scrollTrigger: st });
-        gsap.to("[data-hero-copy]", { y: -90, opacity: 0, ease: "none", scrollTrigger: { ...st, end: "60% top" } });
-        gsap.from("[data-hero-in]", { y: 24, opacity: 0, duration: 1.1, ease: "expo.out", stagger: 0.09, delay: 0.15 });
-      });
-    },
-    { scope: heroRef }
-  );
 
   useEffect(() => {
     trackEvent("landing_view");
@@ -60,9 +45,9 @@ export function HeroSection() {
   };
 
   return (
-    <section ref={heroRef} className="relative h-[100svh] min-h-[640px] max-h-[960px] overflow-hidden bg-ink">
-      {/* Gem: one full-bleed warm photo. On scroll it settles back like a print being set down. */}
-      <div data-hero-media className="absolute inset-0 origin-[50%_70%] will-change-transform">
+    <section className="relative h-[100svh] min-h-[640px] max-h-[960px] overflow-hidden bg-ink">
+      {/* Gem: one full-bleed warm photo. As the page scrolls it eases closer and the copy lifts away (globals.css). */}
+      <div className="hero-media absolute inset-0 origin-[50%_70%]">
         <Image
           src="/living/img/hero.jpg"
           alt="A printed resume with yellow highlights on a sunlit wooden table, beside a blue pen, a red pen and a glass of chai"
@@ -76,24 +61,23 @@ export function HeroSection() {
       <div className="absolute inset-0 bg-gradient-to-t from-[#24160a]/90 via-[#24160a]/55 to-[#24160a]/10 lg:bg-gradient-to-r lg:from-[#24160a]/70 lg:via-[#24160a]/25 lg:to-transparent" aria-hidden />
 
       <div
-        data-hero-copy
-        className="relative max-w-7xl mx-auto h-full px-4 sm:px-6 pt-16 pb-10 lg:pb-0 grid items-end lg:items-center lg:grid-cols-12 lg:gap-10"
+        className="hero-copy relative max-w-7xl mx-auto h-full px-4 sm:px-6 pt-16 pb-10 lg:pb-0 grid items-end lg:items-center lg:grid-cols-12 lg:gap-10"
       >
         <div className="lg:col-span-6 text-white">
-          <h1 data-hero-in className="serif-display text-[clamp(3rem,6.6vw,6rem)]">
+          <h1 className="hero-lift serif-display text-[clamp(3rem,6.6vw,6rem)]">
             Six seconds.
             <br />
             Here&apos;s what they saw.
           </h1>
-          <p data-hero-in className="mt-6 max-w-[30rem] text-[1.0625rem] leading-relaxed text-white/80">
+          <p className="hero-lift mt-6 max-w-[30rem] text-[1.0625rem] leading-relaxed text-white/80">
             Gapl reads your resume the way a recruiter does, shows the line that sank it, and tells you what to build
             next.
           </p>
 
           <form
-            data-hero-in
+            style={{ "--d": "180ms" } as React.CSSProperties}
             className={cn(
-              "mt-9 max-w-[34rem] grid gap-2 sm:grid-cols-[1fr_1fr_auto] rounded-[4px] p-2 bg-white/12 backdrop-blur-xl border transition-colors",
+              "hero-in mt-9 max-w-[34rem] grid gap-2 sm:grid-cols-[1fr_1fr_auto] rounded-[4px] p-2 bg-[#3a2716]/60 border transition-colors",
               dragging ? "border-highlight" : "border-white/20"
             )}
             aria-label="Check your resume"
@@ -149,7 +133,7 @@ export function HeroSection() {
           )}
         </div>
 
-        <div data-hero-in className="hidden lg:block lg:col-span-5 lg:col-start-8 self-end mb-20">
+        <div style={{ "--d": "270ms" } as React.CSSProperties} className="hero-in hidden lg:block lg:col-span-5 lg:col-start-8 self-end mb-20">
           <LiveReadCard />
         </div>
       </div>
@@ -161,14 +145,15 @@ export function HeroSection() {
 // The text is always there; only the marks come and go, so the card never reads as empty.
 function LiveReadCard() {
   const [step, setStep] = useState(6);
+  const { ref, onScreen } = useOnScreen<HTMLDivElement>();
   useEffect(() => {
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (!onScreen || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const id = setInterval(() => setStep((s) => (s + 1) % 9), 900);
     return () => clearInterval(id);
-  }, []);
+  }, [onScreen]);
   const marked = (n: number) => step >= n;
   return (
-    <div className="ml-auto max-w-[25rem] overflow-hidden rounded-[12px] bg-white text-ink shadow-[0_30px_80px_-30px_rgb(0_0_0/0.6)]">
+    <div ref={ref} className="ml-auto max-w-[25rem] overflow-hidden rounded-[12px] bg-white text-ink shadow-[0_30px_80px_-30px_rgb(0_0_0/0.6)]">
       <div className="flex items-center justify-between gap-3 border-b border-border-DEFAULT px-5 py-3.5">
         <p className="text-[0.8125rem] font-semibold">
           {SAMPLE.role} <span className="font-normal text-ink-muted">· {SAMPLE.companyTier}</span>{" "}
