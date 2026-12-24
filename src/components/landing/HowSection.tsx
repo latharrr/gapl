@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Image from "next/image";
 import { ChevronRight } from "lucide-react";
+import { useOnScreen } from "@/hooks/useOnScreen";
 import { SAMPLE } from "@/lib/sample-report";
 import { cn } from "@/lib/utils";
 
@@ -20,14 +21,15 @@ const STEPS = [
 export function HowSection() {
   const [active, setActive] = useState(0);
   const [held, setHeld] = useState(false);
+  const { ref, onScreen } = useOnScreen<HTMLElement>();
   useEffect(() => {
-    if (held || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (held || !onScreen || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const id = setInterval(() => setActive((a) => (a + 1) % STEPS.length), 2600);
     return () => clearInterval(id);
-  }, [held]);
+  }, [held, onScreen]);
 
   return (
-    <section id="how-it-reads" className="landing scroll-mt-16">
+    <section ref={ref} id="how-it-reads" className="landing scroll-mt-16">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-24 sm:py-32">
         <h2 data-rise className="max-w-4xl serif-display text-[clamp(2.75rem,5.4vw,4.75rem)]">
           Gapl reads your resume the way a recruiter does.

@@ -10,7 +10,7 @@ import { Statement } from "@/components/landing/Statement";
 import { FilmSection } from "@/components/landing/FilmSection";
 import { LoopSection } from "@/components/landing/LoopSection";
 import { MarksSection } from "@/components/landing/MarksSection";
-import { SmoothScroll } from "@/components/motion/SmoothScroll";
+import { RiseScope } from "@/components/motion/RiseScope";
 import { PriceList } from "@/components/landing/PriceList";
 import { FAQ } from "@/components/landing/FAQ";
 import { CTASection } from "@/components/landing/CTASection";
@@ -50,7 +50,7 @@ export const metadata: Metadata = {
 
 export default function HomePage() {
   return (
-    <SmoothScroll>
+    <RiseScope>
       <main className="landing">
         <Navbar />
         <HeroSection />
@@ -67,6 +67,6 @@ export default function HomePage() {
         <CTASection />
         <Footer />
       </main>
-    </SmoothScroll>
+    </RiseScope>
   );
 }

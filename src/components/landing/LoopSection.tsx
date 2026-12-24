@@ -1,8 +1,6 @@
 "use client";
 
-import { useRef } from "react";
-import gsap from "gsap";
-import { useGSAP } from "@gsap/react";
+import { useEffect, useRef } from "react";
 
 const INK = "#16171b";
 const EDGE = "#e1e1db";
@@ -13,68 +11,34 @@ const EDGE = "#e1e1db";
 export function LoopSection() {
   const ref = useRef<HTMLElement>(null);
 
-  useGSAP(
-    () => {
-      gsap.matchMedia().add("(prefers-reduced-motion: no-preference)", () => {
-        const q = gsap.utils.selector(ref);
-        const ride = (path: string, d = 0.8) =>
-          gsap.timeline()
-            .set("#pk", { opacity: 1 })
-            .to("#pk", { duration: d, ease: "power2.inOut", motionPath: { path, align: path, alignOrigin: [0.5, 0.5] } })
-            .set("#pk", { opacity: 0 });
-        const pulse = (el: string) => gsap.fromTo(el, { scale: 1 }, { scale: 1.05, duration: 0.18, yoyo: true, repeat: 1, ease: "power2.out", transformOrigin: "50% 50%" });
-        const score = { v: 78 };
-        const setScore = () => q("#score").forEach((n) => (n.textContent = String(Math.round(score.v))));
+  useEffect(() => {
+    const section = ref.current;
+    if (!section || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let stop: (() => void) | undefined;
+    let cancelled = false;
 
-        // the start of every round: the bad line back, no marks, Reject waiting
-        const reset = () =>
-          gsap.timeline()
-            .set(["#circle", "#fixlines path", "#tick", "#newline"], { drawSVG: "0%" })
-            .set("#oldline", { opacity: 1 })
-            .set(["#v-short", "#v-reject"], { opacity: 0 })
-            .set("#v-wait", { opacity: 1 })
-            .set("#arc", { drawSVG: "0%" })
-            .add(() => { score.v = 65; setScore(); });
-
-        const loop = gsap.timeline({ repeat: -1, repeatDelay: 0.4 })
-          .add(reset())
-          .add(ride("#w1"))
-          .add(pulse("#read"))
-          .to("#arc", { drawSVG: "100%", duration: 1.4, ease: "none" }, "<")
-          .add(ride("#w2"), ">-0.1")
-          .add(pulse("#verdict"))
-          .to("#v-reject", { opacity: 1, duration: 0.35 }, "<")
-          .to("#v-wait", { opacity: 0, duration: 0.2 }, "<")
-          .to("#circle", { drawSVG: "100%", duration: 0.7, ease: "power2.inOut" }, "<0.2")
-          .add(ride("#w3"), ">0.2")
-          .add(pulse("#fix"))
-          .to("#fixlines path", { drawSVG: "100%", duration: 0.5, stagger: 0.18, ease: "power2.out" }, "<")
-          .to("#tick", { drawSVG: "100%", duration: 0.4, ease: "back.out(2)" }, ">-0.1")
-          .add(ride("#w4", 1.1), ">0.1")
-          .add(pulse("#resume"))
-          .to("#oldline", { opacity: 0, duration: 0.3 }, "<")
-          .to("#circle", { opacity: 0, duration: 0.3 }, "<")
-          .to("#newline", { drawSVG: "100%", duration: 0.6, ease: "power2.out" }, "<0.1")
-          .to(score, { v: 78, duration: 1, ease: "power3.out", onUpdate: setScore }, "<")
-          .set("#arc", { drawSVG: "0%" })
-          .add(ride("#w1"), ">0.2")
-          .to("#arc", { drawSVG: "100%", duration: 1.4, ease: "none" })
-          .to("#v-reject", { opacity: 0, duration: 0.2 }, ">-0.2")
-          .add(ride("#w2"), "<")
-          .add(pulse("#verdict"))
-          .to("#v-short", { opacity: 1, duration: 0.35 }, "<")
-          .to({}, { duration: 2 })
-          .set("#circle", { opacity: 1 });
-
-        // build in once at about 30% visible, then loop; pause whenever it leaves the screen
-        gsap.timeline({ scrollTrigger: { trigger: "#loop-art", start: "top 70%", toggleActions: "play pause resume pause" } })
-          .from(["#resume", "#read", "#verdict", "#fix"], { y: 18, opacity: 0, duration: 0.9, ease: "expo.out", stagger: 0.08 })
-          .from(".wire", { drawSVG: "0%", duration: 0.8, ease: "power2.inOut", stagger: 0.1 }, "<0.2")
-          .add(loop);
-      });
-    },
-    { scope: ref }
-  );
+    // GSAP is only for this drawing, so it loads when the drawing is about a screen away.
+    const near = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry.isIntersecting) return;
+        near.disconnect();
+        void Promise.all([import("gsap"), import("gsap/MotionPathPlugin"), import("gsap/DrawSVGPlugin")]).then(
+          ([{ default: gsap }, { MotionPathPlugin }, { DrawSVGPlugin }]) => {
+            if (cancelled) return;
+            gsap.registerPlugin(MotionPathPlugin, DrawSVGPlugin);
+            stop = play(gsap, section);
+          }
+        );
+      },
+      { rootMargin: "100% 0px" }
+    );
+    near.observe(section);
+    return () => {
+      cancelled = true;
+      near.disconnect();
+      stop?.();
+    };
+  }, []);
 
   return (
     <section ref={ref} className="landing bg-surface-muted">
@@ -158,4 +122,72 @@ export function LoopSection() {
       </div>
     </section>
   );
+}
+
+/** Plays the story while the drawing is on screen. Returns a function that stops it and restores the still. */
+function play(gsap: typeof import("gsap").default, section: HTMLElement) {
+  let visible: IntersectionObserver | undefined;
+  const context = gsap.context(() => {
+    const q = gsap.utils.selector(section);
+    const ride = (path: string, d = 0.8) =>
+      gsap.timeline()
+        .set("#pk", { opacity: 1 })
+        .to("#pk", { duration: d, ease: "power2.inOut", motionPath: { path, align: path, alignOrigin: [0.5, 0.5] } })
+        .set("#pk", { opacity: 0 });
+    const pulse = (el: string) => gsap.fromTo(el, { scale: 1 }, { scale: 1.05, duration: 0.18, yoyo: true, repeat: 1, ease: "power2.out", transformOrigin: "50% 50%" });
+    const score = { v: 78 };
+    const setScore = () => q("#score").forEach((n) => (n.textContent = String(Math.round(score.v))));
+
+    // the start of every round: the bad line back, no marks, Reject waiting
+    const reset = () =>
+      gsap.timeline()
+        .set(["#circle", "#fixlines path", "#tick", "#newline"], { drawSVG: "0%" })
+        .set("#oldline", { opacity: 1 })
+        .set(["#v-short", "#v-reject"], { opacity: 0 })
+        .set("#v-wait", { opacity: 1 })
+        .set("#arc", { drawSVG: "0%" })
+        .add(() => { score.v = 65; setScore(); });
+
+    const loop = gsap.timeline({ repeat: -1, repeatDelay: 0.4 })
+      .add(reset())
+      .add(ride("#w1"))
+      .add(pulse("#read"))
+      .to("#arc", { drawSVG: "100%", duration: 1.4, ease: "none" }, "<")
+      .add(ride("#w2"), ">-0.1")
+      .add(pulse("#verdict"))
+      .to("#v-reject", { opacity: 1, duration: 0.35 }, "<")
+      .to("#v-wait", { opacity: 0, duration: 0.2 }, "<")
+      .to("#circle", { drawSVG: "100%", duration: 0.7, ease: "power2.inOut" }, "<0.2")
+      .add(ride("#w3"), ">0.2")
+      .add(pulse("#fix"))
+      .to("#fixlines path", { drawSVG: "100%", duration: 0.5, stagger: 0.18, ease: "power2.out" }, "<")
+      .to("#tick", { drawSVG: "100%", duration: 0.4, ease: "back.out(2)" }, ">-0.1")
+      .add(ride("#w4", 1.1), ">0.1")
+      .add(pulse("#resume"))
+      .to("#oldline", { opacity: 0, duration: 0.3 }, "<")
+      .to("#circle", { opacity: 0, duration: 0.3 }, "<")
+      .to("#newline", { drawSVG: "100%", duration: 0.6, ease: "power2.out" }, "<0.1")
+      .to(score, { v: 78, duration: 1, ease: "power3.out", onUpdate: setScore }, "<")
+      .set("#arc", { drawSVG: "0%" })
+      .add(ride("#w1"), ">0.2")
+      .to("#arc", { drawSVG: "100%", duration: 1.4, ease: "none" })
+      .to("#v-reject", { opacity: 0, duration: 0.2 }, ">-0.2")
+      .add(ride("#w2"), "<")
+      .add(pulse("#verdict"))
+      .to("#v-short", { opacity: 1, duration: 0.35 }, "<")
+      .to({}, { duration: 2 })
+      .set("#circle", { opacity: 1 });
+
+    // build in once, then loop; pause whenever it leaves the screen
+    const story = gsap.timeline({ paused: true })
+      .from(["#resume", "#read", "#verdict", "#fix"], { y: 18, opacity: 0, duration: 0.9, ease: "expo.out", stagger: 0.08 })
+      .from(".wire", { drawSVG: "0%", duration: 0.8, ease: "power2.inOut", stagger: 0.1 }, "<0.2")
+      .add(loop);
+    visible = new IntersectionObserver(([entry]) => void (entry.isIntersecting ? story.play() : story.pause()), { threshold: 0.3 });
+    visible.observe(section.querySelector("#loop-art")!);
+  }, section);
+  return () => {
+    visible?.disconnect();
+    context.revert();
+  };
 }

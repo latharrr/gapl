@@ -504,11 +504,40 @@
 @keyframes marquee { to { transform: translateX(-50%); } }
 @keyframes how-bar { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 
-/* [data-rise] hides only inside a SmoothScroll scope (.rise-scope), the pages whose GSAP
-   actually reveals it. Pages that render these components without SmoothScroll
-   (e.g. /pricing) must stay visible. Reduced motion always shows. */
-.js .rise-scope [data-rise] { opacity: 0; }
-@media (prefers-reduced-motion: reduce) { .js .rise-scope [data-rise] { opacity: 1; } }
+/* [data-rise] hides only inside a RiseScope (.rise-scope), which marks each one [data-risen] as it
+   scrolls into view. Pages that render these components without it (e.g. /pricing) must stay visible. */
+@media (prefers-reduced-motion: no-preference) {
+  .js .rise-scope [data-rise]:not([data-risen]) { opacity: 0; }
+  .rise-scope [data-risen] { animation: rise 900ms var(--ease-out-expo) var(--d, 0s) backwards; }
+  /* The headline is what a visitor waits for, so it moves but is never hidden. */
+  .hero-lift { animation: hero-lift 900ms var(--ease-out-expo) backwards; }
+  .hero-in { animation: rise 1100ms var(--ease-out-expo) var(--d, 0s) backwards; }
+}
+@keyframes hero-lift { from { transform: translateY(18px); } }
+@keyframes rise { from { opacity: 0; transform: translateY(18px); } }
+
+/* Landing scroll effects, driven by the browser's own scroll timeline. They use only transform and opacity,
+   so they run off the main thread. Browsers without scroll timelines show the finished page. */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .hero-media { animation: hero-media linear both; animation-timeline: scroll(root); animation-range: 0 100svh; }
+    .hero-copy { animation: hero-copy linear both; animation-timeline: scroll(root); animation-range: 0 60svh; }
+
+    .statement { view-timeline-name: --statement; }
+    .statement-word { animation: statement-word linear both; animation-timeline: --statement; animation-range: contain var(--from) contain var(--to); }
+
+    .film { view-timeline-name: --film; }
+    .film-media { animation: film-media linear both; animation-timeline: --film; animation-range: contain 0% contain 25%; }
+    .film-intro { animation: film-intro linear both; animation-timeline: --film; animation-range: contain -20% contain 14%; }
+    .film-copy { animation: film-copy linear both; animation-timeline: --film; animation-range: contain 23% contain 66%; }
+  }
+}
+@keyframes hero-media { to { transform: scale(1.12); } }
+@keyframes hero-copy { to { opacity: 0; transform: translateY(-90px); } }
+@keyframes statement-word { from { opacity: 0.14; } }
+@keyframes film-media { from { transform: scale(0.92); } }
+@keyframes film-intro { to { opacity: 0; transform: translateY(-20px); } }
+@keyframes film-copy { from { opacity: 0; transform: translateY(24px); } }
 
 /* The loop diagram scales down on phones; its labels scale back up so they stay readable. */
 @media (max-width: 640px) {

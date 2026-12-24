@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import gsap from "gsap";
 import { SAMPLE } from "@/lib/sample-report";
 import { usePlayOnView } from "@/hooks/usePlayOnView";
 
@@ -16,16 +15,18 @@ export function FixSection() {
 
   useEffect(() => {
     if (state === "armed") {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
+       
       setShown(START);
       return;
     }
     if (state !== "play") return;
-    const n = { v: START };
-    const tween = gsap.to(n, { v: END, duration: 1.6, delay: 1.3, ease: "power4.out", onUpdate: () => setShown(Math.round(n.v)) });
-    return () => {
-      tween.kill();
-    };
+    const begin = performance.now() + 1300;
+    let raf = requestAnimationFrame(function count(now) {
+      const t = Math.min(1, Math.max(0, (now - begin) / 1600));
+      setShown(Math.round(START + (END - START) * (1 - (1 - t) ** 5)));
+      if (t < 1) raf = requestAnimationFrame(count);
+    });
+    return () => cancelAnimationFrame(raf);
   }, [state]);
 
   return (

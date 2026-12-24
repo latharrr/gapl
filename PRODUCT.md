@@ -27,7 +27,7 @@ Two things together, equally weighted: (1) a blunt recruiter verdict followed by
 
 ## Capabilities and Constraints
 
-- Next.js 16 App Router, React 19, Tailwind v4, GSAP and Lenis (landing page only), lucide-react, Firebase auth/Firestore, Razorpay payments, Resend email.
+- Next.js 16 App Router, React 19, Tailwind v4, CSS scroll timelines and GSAP (landing page only; GSAP just for the loop drawing), lucide-react, Firebase auth/Firestore, Razorpay payments, Resend email.
 - Credits: 1 free at signup, then one-time packs of 4 for ₹99, 10 for ₹199 or 20 for ₹349 (`src/lib/plans.ts`). One credit covers one analysis, CV build or tailor. Credits never expire and there is no subscription, so copy must not say "billed monthly".
 - Scores are AI estimates; product copy must say so and explain the gaps behind them.
 - Domain: gapl.143.lat. Contact: gapl@143.lat.
