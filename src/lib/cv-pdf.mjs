@@ -122,17 +122,20 @@ function layout(cv, s) {
 
   let lowest = y;
   const text = (str, x, baseline, font, fontSize, gray) => {
-    if (!str) return;
+    const value = clean(str);
+    if (!value) return;
     if (baseline < lowest) lowest = baseline;
-    ops.push(`BT /${FONT_IDS[font]} ${n(fontSize)} Tf ${n(gray)} g 1 0 0 1 ${n(x)} ${n(baseline)} Tm ${pdfString(str)} Tj ET`);
+    ops.push(`BT /${FONT_IDS[font]} ${n(fontSize)} Tf ${n(gray)} g 1 0 0 1 ${n(x)} ${n(baseline)} Tm ${pdfString(value)} Tj ET`);
   };
   const right = (str, rightX, baseline, font, fontSize, gray) => {
-    if (!str) return;
-    text(str, rightX - textWidth(str, font, fontSize), baseline, font, fontSize, gray);
+    const value = clean(str);
+    if (!value) return;
+    text(value, rightX - textWidth(value, font, fontSize), baseline, font, fontSize, gray);
   };
   const center = (str, baseline, font, fontSize, gray) => {
-    if (!str) return;
-    text(str, (PAGE_W - textWidth(str, font, fontSize)) / 2, baseline, font, fontSize, gray);
+    const value = clean(str);
+    if (!value) return;
+    text(value, (PAGE_W - textWidth(value, font, fontSize)) / 2, baseline, font, fontSize, gray);
   };
   const rule = (baseline, thickness, gray) => {
     ops.push(`q ${n(gray)} G ${n(thickness)} w ${n(MARGIN_X)} ${n(baseline)} m ${n(PAGE_W - MARGIN_X)} ${n(baseline)} l S Q`);
