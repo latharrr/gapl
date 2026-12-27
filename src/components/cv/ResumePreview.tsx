@@ -161,7 +161,7 @@ export const CV_PRINT_CSS = `
   .cv-compact .cv-sub { font-size: 9.6pt !important; }
   .cv-compact .cv-note { font-size: 9pt !important; margin-top: 1px !important; }
   .cv-compact .cv-skill { font-size: 9.7pt !important; margin-bottom: 1.5px !important; }
-  .cv-compact .cv-bullets { margin: 2px 0 0 12px !important; padding: 0 !important; list-style: none; }
+  .cv-compact .cv-bullets { margin: 2px 0 0 12px !important; padding: 0 !important; list-style: none !important; counter-reset: none; }
   .cv-compact .cv-bullet { position: relative; padding-left: 9px !important; }
   .cv-compact .cv-bullet::before { content: "\\2022"; position: absolute; left: 0; }
   .cv-compact .cv-bullet { font-size: 9.7pt !important; margin-bottom: 1px !important; }
