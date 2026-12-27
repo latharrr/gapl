@@ -9,6 +9,8 @@ export interface SendEmailOptions {
   subject: string;
   html: string;
   tags?: { name: string; value: string }[];
+  /** Files to attach. `content` is base64, which keeps the callers free of Buffers. */
+  attachments?: { filename: string; content: string; contentType?: string }[];
 }
 
 const isProduction = process.env.NODE_ENV === "production";
@@ -44,7 +46,7 @@ export async function emailReady(): Promise<boolean> {
   return ready;
 }
 
-export async function sendEmail({ to, subject, html, tags }: SendEmailOptions) {
+export async function sendEmail({ to, subject, html, tags, attachments }: SendEmailOptions) {
   if (apiKey === "re_mock_key" || !process.env.RESEND_API_KEY) {
     // Never report a fake success in production: callers would tell users "emailed!" when nothing was sent.
     if (isProduction) {
@@ -74,6 +76,9 @@ Tags: ${JSON.stringify(tags || [])}
       subject,
       html,
       tags,
+      ...(attachments && attachments.length
+        ? { attachments: attachments.map((a) => ({ filename: a.filename, content: Buffer.from(a.content, "base64"), contentType: a.contentType })) }
+        : {}),
     });
 
     if (response.error) {
