@@ -7,9 +7,20 @@ function record(value: unknown, label: string): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
-function string(value: unknown, label: string, max = 500): string {
+/**
+ * Cuts at the last whole word before `max` and marks the cut. A blind slice left the
+ * recruiter verdict and roadmap tasks as sentences that stopped mid-clause.
+ */
+function clip(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const cut = text.slice(0, max);
+  const lastSpace = cut.lastIndexOf(" ");
+  return `${(lastSpace > max * 0.6 ? cut.slice(0, lastSpace) : cut).trimEnd()}\u2026`;
+}
+
+function string(value: unknown, label: string, max = 1200): string {
   if (typeof value !== "string" || !value.trim()) throw new Error(`AI response is missing ${label}.`);
-  return value.trim().slice(0, max);
+  return clip(value.trim(), max);
 }
 
 function score(value: unknown, label: string): number {
@@ -18,12 +29,12 @@ function score(value: unknown, label: string): number {
   return Math.min(100, Math.max(0, Math.round(parsed)));
 }
 
-function stringArray(value: unknown, maxItems: number): string[] {
+function stringArray(value: unknown, maxItems: number, max = 300): string[] {
   if (!Array.isArray(value)) return [];
   return value
     .filter((item): item is string => typeof item === "string" && item.trim().length > 0)
     .slice(0, maxItems)
-    .map((item) => item.trim().slice(0, 120));
+    .map((item) => clip(item.trim(), max));
 }
 
 export function validateAnalysisPayload(payload: unknown): Omit<AnalysisResult, "id" | "createdAt" | "role" | "companyTier"> {

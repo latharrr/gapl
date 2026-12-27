@@ -21,6 +21,18 @@ test("a conversion drop is seen when dates are Firestore Timestamps", () => {
   assert.deepEqual(ids({ reports, payments: [...before, ...times(4, { status: "captured", createdAt: stamp(1) })] }), []);
 });
 
+test("a quiet couple of days with no reports does not read as a conversion drop", () => {
+  // Two payments and three reports in the 7 days before, then nothing at all.
+  const payments = [...times(2, { status: "captured", createdAt: stamp(5) })];
+  const reports = [...times(3, { createdAt: stamp(5) })];
+  assert.deepEqual(ids({ payments, reports }), []);
+  // The same drop with a real sample on both sides still fires.
+  const busy = [...times(10, { createdAt: stamp(5) }), ...times(10, { createdAt: stamp(1) })];
+  assert.deepEqual(ids({ payments: times(4, { status: "captured", createdAt: stamp(5) }), reports: busy }), [
+    "payment_conversion_drop",
+  ]);
+});
+
 test("bounces, complaints and AI failures compare with their limits", () => {
   const messages = [...times(90, { status: "sent" }), ...times(6, { status: "bounced" }), ...times(4, { status: "complained" })];
   assert.deepEqual(ids({ messages }), ["bounce_rate_high", "spam_complaints_high"]);
@@ -30,7 +42,9 @@ test("bounces, complaints and AI failures compare with their limits", () => {
 test("old send failures and small campaigns are ignored", () => {
   const failed = (daysAgo) => ({ status: "failed", sentAt: new Date(NOW - daysAgo * DAY).toISOString() });
   assert.deepEqual(ids({ messages: [failed(20)] }), []);
-  assert.deepEqual(ids({ messages: [failed(1)] }), ["resend_delivery_failures"]);
+  // A single failed hand-off is a bad address, not an outage.
+  assert.deepEqual(ids({ messages: [failed(1)] }), []);
+  assert.deepEqual(ids({ messages: [failed(1), failed(2), failed(3)] }), ["resend_delivery_failures"]);
   assert.deepEqual(ids({ messages: times(4, { status: "delivered", campaignId: "x" }) }), []);
   assert.deepEqual(ids({ messages: times(5, { status: "delivered", campaignId: "x" }) }), ["open_rate_low_x"]);
 });

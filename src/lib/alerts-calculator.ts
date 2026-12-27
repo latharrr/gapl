@@ -75,9 +75,19 @@ export function evaluateAlerts(inputs: AlertInputs, now = Date.now()): Alert[] {
   const captured = payments.filter((p) => p.status === "captured");
   const split = now - 2 * DAY;
   const conversion = (from: number, to: number) => percent(countBetween(captured, from, to), countBetween(reports, from, to));
+  const recentReports = countBetween(reports, split, now + DAY);
+  const earlierReports = countBetween(reports, now - 9 * DAY, split);
   const recentConversion = conversion(split, now + DAY);
   const earlierConversion = conversion(now - 9 * DAY, split);
-  if (earlierConversion > 0 && recentConversion <= earlierConversion * 0.5) {
+  // A quiet couple of days has no reports, so the ratio reads as 0% and paged him
+  // twice over a weekend. Both windows need a real sample before this can fire.
+  const minReports = 5;
+  if (
+    earlierConversion > 0 &&
+    recentReports >= minReports &&
+    earlierReports >= minReports &&
+    recentConversion <= earlierConversion * 0.5
+  ) {
     alerts.push({
       id: "payment_conversion_drop",
       type: "danger",
@@ -135,14 +145,16 @@ export function evaluateAlerts(inputs: AlertInputs, now = Date.now()): Alert[] {
   }
 
   const sendFailures = messages.filter((m) => m.status === "failed" && (toDate(m.sentAt)?.getTime() ?? 0) >= now - 7 * DAY).length;
-  if (sendFailures > 0) {
+  // One bad address is not an outage; a pattern is.
+  const sendFailureLimit = 3;
+  if (sendFailures >= sendFailureLimit) {
     alerts.push({
       id: "resend_delivery_failures",
       type: "danger",
       title: "Resend SDK Transmission Failures",
-      message: `${sendFailures} emails could not be handed to Resend in the last 7 days. Check the API key and the Resend status page.`,
+      message: `${sendFailures} emails could not be handed to Resend in the last 7 days (limit: ${sendFailureLimit}). Check the API key and the Resend status page.`,
       metric: `${sendFailures} Failures`,
-      reference: limit("0"),
+      reference: limit(String(sendFailureLimit)),
     });
   }
 
