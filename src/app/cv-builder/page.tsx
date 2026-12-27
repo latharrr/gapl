@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useDropzone } from "react-dropzone";
 import { Navbar } from "@/components/layout/Navbar";
@@ -179,6 +179,45 @@ export default function CVBuilderPage() {
 
   const downloadPDF = () => window.print();
 
+  // The printed CV has to be one page. The print copy is laid out off-screen at
+  // A4 width, then scaled to whatever fits the page height: it shrinks when the
+  // CV is long and grows a little when there is room. Nothing here changes the
+  // on-screen preview.
+  const printRef = useRef<HTMLDivElement | null>(null);
+  const [printZoom, setPrintZoom] = useState(1);
+  useEffect(() => {
+    const el = printRef.current;
+    if (!el || !result) return;
+    const pxPerMm = 96 / 25.4;
+    const available = (297 - 2) * pxPerMm; // the copy carries its own scaled margins
+    const measure = (widthMm: number) => {
+      const probe = el.cloneNode(true) as HTMLElement;
+      probe.removeAttribute("id");
+      probe.style.cssText = `display:block;position:absolute;left:-10000px;top:0;width:${widthMm}mm;box-sizing:border-box;padding:10mm 11mm;visibility:hidden;`;
+      document.body.appendChild(probe);
+      const height = probe.scrollHeight;
+      probe.remove();
+      return height;
+    };
+    const fit = () => {
+      let zoom = 1;
+      for (let pass = 0; pass < 3; pass += 1) {
+        const height = measure(210 / zoom);
+        if (!height) return;
+        const next = Math.min(1.08, Math.max(0.62, (available / height) * 0.995));
+        const settled = Math.abs(next - zoom) < 0.01;
+        zoom = next;
+        if (settled) break;
+      }
+      setPrintZoom(Math.round(zoom * 100) / 100);
+    };
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(fit).catch(fit);
+    } else {
+      fit();
+    }
+  }, [result]);
+
   const stepIndex = step - 1;
   const STEP_LABELS = ["Target", "Resume", "Build", "Result"];
 
@@ -318,8 +357,8 @@ export default function CVBuilderPage() {
         </main>
 
         {/* Hidden print-only layer — rendered outside the clipped scroll container */}
-        <div id="cv-print-target" style={{ display: "none" }} aria-hidden="true">
-          <ResumePreview cv={result} />
+        <div id="cv-print-target" ref={printRef} style={{ display: "none", zoom: printZoom }} aria-hidden="true">
+          <ResumePreview cv={result} variant="print" />
         </div>
 
         <style>{CV_PRINT_CSS}</style>
