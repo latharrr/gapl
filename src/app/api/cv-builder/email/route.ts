@@ -3,6 +3,7 @@ import { emailLayout, escapeHtml, EMAIL } from "@/lib/email-layout";
 import { getAdminDb, requireUser } from "@/lib/firebase-admin";
 import { cleanCvDocument } from "@/lib/cv-validation";
 import { sendEmail } from "@/lib/resend";
+import { buildCvPdf, cvFileName } from "@/lib/cv-pdf.mjs";
 import { EMAIL_WINDOW_MAX, formatResetTime, nextEmailWindow, readEmailWindow } from "@/lib/email-window";
 
 export const runtime = "nodejs";
@@ -153,15 +154,25 @@ export async function POST(req: NextRequest) {
       </div>
     `;
     const bodyHtml = emailLayout(
-      `<p style="margin:0 0 16px 0;">Here's the CV you built with Gapl. It's laid out for print: open it on a computer to save or print it as a PDF.</p>
+      `<p style="margin:0 0 8px 0;">Your CV is attached as a PDF: one page, ready to send to a recruiter.</p>
+       <p style="margin:0 0 16px 0;color:${EMAIL.muted};">The same CV is below if you want to read it here.</p>
        <div style="background-color:#ffffff;border:1px solid ${EMAIL.rule};padding:8px;">${cvHtml}</div>`,
-      { preheader: "Your Gapl CV, ready to print." }
+      { preheader: "Your Gapl CV, attached as a one-page PDF." }
     );
 
+    // A phone user can't print the HTML above, so the mail carries the real file.
+    const pdf = buildCvPdf(cv);
     await sendEmail({
       to: user.email,
       subject: `Gapl Generated CV: ${cv.name}`,
       html: bodyHtml,
+      attachments: [
+        {
+          filename: cvFileName(cv),
+          content: Buffer.from(pdf).toString("base64"),
+          contentType: "application/pdf",
+        },
+      ],
     });
 
     const userRef = getAdminDb().collection("users").doc(user.uid);
