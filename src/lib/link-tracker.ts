@@ -60,7 +60,10 @@ export async function createTrackableLink({
 
   // A dedicated links.* domain (routed by src/proxy.ts) when one is configured; otherwise the app's own /api/t route.
   const trackingDomain = process.env.NEXT_PUBLIC_TRACKING_DOMAIN;
-  if (trackingDomain) return `https://${trackingDomain}/${shortId}`;
+  // A tracking domain left pointing at the deploy host sends recipients to the
+  // wrong site, so fall back to the app's own /api/t route instead.
+  const onDeployHost = trackingDomain ? /(^|\.)vercel\.app(\/|$)/i.test(trackingDomain) : false;
+  if (trackingDomain && !onDeployHost) return `https://${trackingDomain}/${shortId}`;
   return `${SITE_URL}/api/t/${shortId}`;
 }
 
